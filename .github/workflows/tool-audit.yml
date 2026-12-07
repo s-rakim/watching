@@ -1,0 +1,76 @@
+# Runs every tool in Sheaf and Sheaf-D against real sample files and checks what comes out.
+# Sheaf runs in headless Chromium; Sheaf-D runs its server with the same programs the Docker
+# image ships. Outputs are kept as an artifact when something fails, to open and look at.
+name: Tool audit
+
+on:
+  pull_request:
+    paths: ['Sheaf/**', 'sheaf-D/**', '.github/workflows/tool-audit.yml']
+  push:
+    branches: [main]
+    paths: ['Sheaf/**', 'sheaf-D/**', '.github/workflows/tool-audit.yml']
+  workflow_dispatch:
+
+jobs:
+  sheaf:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: Sheaf
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: Sheaf/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/copy-ocr.mjs
+      - run: npm run test:tools
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sheaf-audit-output
+          path: Sheaf/tests/out
+
+  sheaf-d:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: sheaf-D/package-lock.json
+      - name: Install the programs the server uses
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            qpdf ghostscript poppler-utils ocrmypdf tesseract-ocr tesseract-ocr-eng \
+            libreoffice-writer libreoffice-calc libreoffice-impress \
+            texlive-latex-base texlive-latex-recommended texlive-fonts-recommended texlive-xetex \
+            texlive-bibtex-extra latexmk lmodern fonts-dejavu-core fonts-noto-core
+          pip3 install --break-system-packages pdf2docx pdfplumber openpyxl requests pypdf python-docx python-pptx reportlab pillow
+      - name: Unit tests
+        working-directory: sheaf-D
+        run: |
+          npm ci --workspace server --include-workspace-root
+          npm test
+      - name: Start the server
+        working-directory: sheaf-D/server
+        run: |
+          PORT=8080 WORK_DIR=$RUNNER_TEMP/sheaf nohup npx tsx src/index.ts > $RUNNER_TEMP/server.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf localhost:8080/api/health && break; sleep 1; done
+      - name: Audit every tool
+        working-directory: sheaf-D
+        run: python3 tests/audit.py --url http://localhost:8080
+      - if: failure()
+        run: cat $RUNNER_TEMP/server.log | tail -200
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sheaf-d-audit-output
+          path: sheaf-D/tests/out
