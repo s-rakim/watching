@@ -1,0 +1,21 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Sheaf tool audit</title></head>
+<body>
+<script type="module">
+  // Loaded by tests/audit.mjs through the Vite dev server. Exposes the tool code so the
+  // audit can call it with real files, the same way the app does.
+  import * as ops from '/src/lib/ops.js';
+  import * as conv from '/src/lib/convert.js';
+  import * as pdf from '/src/lib/pdf.js';
+  import { PDFDocument, StandardFonts, degrees, rgb } from '@cantoo/pdf-lib';
+  const b64 = (u8) => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s); };
+  const bytes = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+  async function pack(outputs) {
+    const res = [];
+    for (const o of outputs) res.push({ name: o.name, type: o.blob.type, data: b64(new Uint8Array(await o.blob.arrayBuffer())) });
+    return res;
+  }
+  window.S = { ops, conv, pdf, PDFDocument, StandardFonts, degrees, rgb, b64, bytes, pack };
+  window.ready = true;
+</script>
+</body></html>

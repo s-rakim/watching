@@ -41,19 +41,29 @@ async function pageTextLines(pdf, pageNumber) {
     let real = null;
     try { if (page.commonObjs.has(it.fontName)) real = page.commonObjs.get(it.fontName); } catch { /* not loaded */ }
     const fam = `${tc.styles[it.fontName]?.fontFamily || ''} ${real?.name || ''} ${real?.bold || real?.black ? 'bold' : ''}`;
+    // The font's own name decides serif or not. pdf.js gives embedded fonts a generic
+    // "sans-serif" family, which would otherwise turn every Times or Liberation Serif line
+    // into Helvetica once edited.
+    const own = (real?.name || '').replace(/^[A-Z]{6}\+/, '');
+    const serif = own && SERIF_NAMES.test(own) && !/sans/i.test(own) ? true
+      : own && /sans|arial|helvetica|verdana|calibri|carlito|segoe|roboto|open|noto(?!.*serif)|dejavu(?!.*serif)|liberation(?!.*serif)/i.test(own) ? false
+        : real?.isSerifFont ?? isSerif(fam);
     runs.push({ x: m[4], base: m[5], size, w: it.width * (m[0] / Math.hypot(it.transform[0], it.transform[1]) || 1), str: it.str,
-      serif: isSerif(fam), bold: /bold|black|heavy|semibold/i.test(fam) });
+      serif, bold: /bold|black|heavy|semibold/i.test(fam) });
   }
   runs.sort((a, b) => a.base - b.base || a.x - b.x);
   const lines = [];
   for (const r of runs) {
     const l = lines.find((q) => Math.abs(q.base - r.base) < q.size * 0.35 && r.x - q.end < q.size * 1.5 && r.x > q.x - 1);
+    const n = r.str.trim().length;
     if (l) {
       if (r.x - l.end > l.size * 0.15 && !l.text.endsWith(' ') && !r.str.startsWith(' ')) l.text += ' ';
       l.text += r.str; l.end = Math.max(l.end, r.x + r.w); l.size = Math.max(l.size, r.size);
-      l.serif ||= r.serif; l.bold ||= r.bold;
-    } else lines.push({ x: r.x, end: r.x + r.w, base: r.base, size: r.size, text: r.str, serif: r.serif, bold: r.bold });
+      l.chars += n; l.serifChars += r.serif ? n : 0; l.boldChars += r.bold ? n : 0;
+    } else lines.push({ x: r.x, end: r.x + r.w, base: r.base, size: r.size, text: r.str, chars: n, serifChars: r.serif ? n : 0, boldChars: r.bold ? n : 0 });
   }
+  // A line takes the look of most of its letters: one bold word doesn't make it all bold.
+  for (const l of lines) { l.serif = l.serifChars * 2 > l.chars; l.bold = l.boldChars * 2 > l.chars; }
   return lines.map((l) => ({
     x: l.x / vp.width, w: (l.end - l.x) / vp.width,
     y: (l.base - l.size * 0.92) / vp.height, h: (l.size * 1.2) / vp.height,
@@ -61,6 +71,35 @@ async function pageTextLines(pdf, pageNumber) {
     text: l.text.replace(/\s+/g, ' ').trim(), font: (l.serif ? 'serif' : 'sans') + (l.bold ? '-bold' : ''),
   }));
 }
+/**
+ * The colour a line of text is printed in, read off the rendered page: the strongest ink
+ * pixels in the line's box. pdf.js doesn't report text colour, and black for a blue
+ * heading would be a visible change.
+ */
+function inkColour(canvas, l) {
+  try {
+    const W = canvas.width, H = canvas.height;
+    const x = Math.max(0, Math.floor(l.x * W)), y = Math.max(0, Math.floor(l.y * H));
+    const w = Math.min(W - x, Math.ceil(l.w * W)), h = Math.min(H - y, Math.ceil(l.h * H));
+    if (w < 1 || h < 1) return '#000000';
+    const d = canvas.getContext('2d', { willReadFrequently: true }).getImageData(x, y, w, h).data;
+    const px = [];
+    for (let i = 0; i < d.length; i += 4) {
+      const far = 765 - d[i] - d[i + 1] - d[i + 2];
+      if (far > 120) px.push([far, d[i], d[i + 1], d[i + 2]]);
+    }
+    if (!px.length) return '#000000';
+    px.sort((a, b) => b[0] - a[0]);
+    const top = px.slice(0, Math.max(1, Math.ceil(px.length * 0.3)));
+    const avg = (k) => Math.round(top.reduce((t, p) => t + p[k], 0) / top.length);
+    const [r, g, b] = [avg(1), avg(2), avg(3)];
+    // Near-black anti-aliased greys are black.
+    if (Math.max(r, g, b) < 60 && Math.max(r, g, b) - Math.min(r, g, b) < 20) return '#000000';
+    return `#${[r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+  } catch { return '#000000'; }
+}
+
+const SERIF_NAMES = /serif|times|roman|tinos|georgia|gelasio|garamond|minion|cambria|caladea|palatino|book ?antiqua|bookman|baskerville|bodoni|didot|century|constantia|charter|cochin|hoefler|merriweather|lora|playfair|crimson|cormorant|calisto|perpetua|sabon|caslon|plantin|utopia|nimbusrom/i;
 function isSerif(fam) {
   const f = fam.replace(/sans-serif/gi, 'sans');
   return /times|georgia|garamond|roman|minion|cambria|palatino|serif/i.test(f) && !/sans|helvetica|arial|verdana/i.test(f);
@@ -307,7 +346,7 @@ export function mountCanvasEditor(stage, session, { icon, renderPage }) {
     const patch = { id: ++st.seq, type: 'whiteout', page: st.page, x: l.x - pad * 0.5, y: l.y - pad * 0.5, w: l.w + pad, h: l.h + pad * 0.6, line: i, auto: true };
     // text boxes are positioned by their top edge; put the baseline back where it was
     const it = { id: ++st.seq, type: 'text', page: st.page, x: l.x - 2 / layer.clientWidth, y: l.base - l.size * 1.02 - 2 / layer.clientHeight, w: 0, h: 0,
-      text: l.text, color: '#000000', fontSize: l.size, font: l.font, line: i, patch: patch.id };
+      text: l.text, color: inkColour(pageEl.querySelector('canvas'), l), fontSize: l.size, font: l.font, line: i, patch: patch.id };
     st.items.push(patch, it);
     st.sel = it.id;
     draw(); mountTools();

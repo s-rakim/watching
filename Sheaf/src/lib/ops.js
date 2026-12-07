@@ -1,5 +1,5 @@
 import {
-  PDFDocument, PDFName, PDFNumber, PDFRawStream, PDFArray, PDFDict, PDFRef,
+  PDFDocument, PDFName, PDFNumber, PDFRawStream, PDFArray, PDFDict, PDFRef, PDFInvalidObject,
   StandardFonts, degrees, rgb, PageSizes, LineCapStyle, BlendMode,
 } from '@cantoo/pdf-lib';
 import {
@@ -7,6 +7,8 @@ import {
 } from './pdf.js';
 import { makeCanvas, encodeCanvas, fitArea, releaseCanvas } from './device.js';
 import { cleanText, readingOrder, gapBetween } from './textorder.js';
+import { eraseTextOnPage } from './contentedit.js';
+import { blocksToLatex } from './latex.js';
 
 export const out = (name, bytes, type = 'application/pdf') => ({ name, blob: new Blob([bytes], { type }) });
 
@@ -327,6 +329,71 @@ async function drawViewText(doc, page, text, { x, y, size, font, family = 'sans'
 
 const textWidth = (font, text, size, family, bold) => (canEncode(font, text) ? font.widthOfTextAtSize(text, size) : measureCss(text, size, family, bold));
 
+/* ---------- Pictures ----------
+ * Phones save upright photos sideways with an EXIF note saying which way to turn them, and
+ * some file pickers hand files over with no type. Embedding the raw bytes would put such a
+ * photo on its side (pdf-lib ignores EXIF) or fail outright on a PNG taken for a JPEG, so
+ * the bytes are sniffed, and anything that isn't a plain upright JPEG or a PNG is drawn by
+ * the browser, which applies the EXIF turn, and embedded from that.
+ */
+const isPng = (b) => b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47;
+const isJpeg = (b) => b[0] === 0xff && b[1] === 0xd8;
+
+/** EXIF orientation of a JPEG, 1 (as stored) to 8. */
+export function jpegOrientation(b) {
+  let i = 2;
+  while (i + 4 < b.length && b[i] === 0xff) {
+    const marker = b[i + 1], len = (b[i + 2] << 8) | b[i + 3];
+    if (marker === 0xda) break; // image data starts, no EXIF before it
+    if (marker === 0xe1 && b[i + 4] === 0x45 && b[i + 5] === 0x78 && b[i + 6] === 0x69 && b[i + 7] === 0x66) {
+      const t = i + 10, le = b[t] === 0x49;
+      const u16 = (o) => (le ? b[t + o] | (b[t + o + 1] << 8) : (b[t + o] << 8) | b[t + o + 1]);
+      const u32 = (o) => (le ? (b[t + o] | (b[t + o + 1] << 8) | (b[t + o + 2] << 16)) + b[t + o + 3] * 16777216 : b[t + o] * 16777216 + ((b[t + o + 1] << 16) | (b[t + o + 2] << 8) | b[t + o + 3]));
+      const ifd = u32(4), n = u16(ifd);
+      for (let k = 0; k < n; k++) {
+        const e = ifd + 2 + k * 12;
+        if (t + e + 10 > b.length) break;
+        if (u16(e) === 0x0112) return u16(e + 8) || 1;
+      }
+      return 1;
+    }
+    i += 2 + len;
+  }
+  return 1;
+}
+
+/** Bytes a PDF can take as they are ('image/jpeg' or 'image/png'), or null if the browser must redraw them. */
+function directType(bytes) {
+  if (isPng(bytes)) return 'image/png';
+  if (isJpeg(bytes) && jpegOrientation(bytes) <= 1) return 'image/jpeg';
+  return null;
+}
+
+/** Let the browser decode any picture it can (EXIF turn applied) and re-encode it. */
+async function redrawImage(bytes, { jpeg = false, quality = 0.92 } = {}) {
+  const bmp = await createImageBitmap(new Blob([bytes]), { imageOrientation: 'from-image' });
+  const k = fitArea(bmp.width, bmp.height);
+  const w = Math.max(1, Math.round(bmp.width * k)), h = Math.max(1, Math.round(bmp.height * k));
+  const canvas = makeCanvas(w, h);
+  const ctx = canvas.getContext('2d');
+  if (jpeg) { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h); }
+  ctx.drawImage(bmp, 0, 0, w, h);
+  bmp.close?.();
+  const type = jpeg ? 'image/jpeg' : 'image/png';
+  const out = await blobBytes(await encodeCanvas(canvas, type, quality));
+  releaseCanvas(canvas);
+  return { bytes: out, type };
+}
+
+/** Embed a picture whatever its type label says. JPEGs stay JPEGs, everything else keeps its transparency. */
+export async function embedImage(doc, bytes) {
+  const type = directType(bytes);
+  if (type === 'image/png') return doc.embedPng(bytes);
+  if (type === 'image/jpeg') return doc.embedJpg(bytes);
+  const r = await redrawImage(bytes, { jpeg: isJpeg(bytes) });
+  return r.type === 'image/png' ? doc.embedPng(r.bytes) : doc.embedJpg(r.bytes);
+}
+
 /* ---------- Page numbers ---------- */
 export async function addPageNumbers(file, o) {
   const doc = await loadPdf(file.bytes, { password: file.password });
@@ -357,7 +424,7 @@ export async function watermark(file, o, imageBytes) {
   const font = await doc.embedFont(StandardFonts.HelveticaBold);
   let img;
   if (o.kind === 'image' && imageBytes) {
-    img = imageBytes.type === 'image/png' ? await doc.embedPng(imageBytes.bytes) : await doc.embedJpg(imageBytes.bytes);
+    img = await embedImage(doc, imageBytes.bytes);
   }
   const opacity = Number(o.opacity ?? 0.3);
   const angle = Number(o.angle ?? 45);
@@ -398,11 +465,11 @@ const SIZES = { a4: PageSizes.A4, letter: PageSizes.Letter };
 const MARGINS = { none: 0, small: 20, big: 48 };
 
 async function normalizeImage(file, scan) {
-  const type = file.type;
-  if (!scan && (type === 'image/jpeg' || type === 'image/png')) {
-    return { bytes: new Uint8Array(await file.arrayBuffer()), type };
-  }
-  const bmp = await createImageBitmap(file);
+  const raw = new Uint8Array(await file.arrayBuffer());
+  // Go by the bytes, not file.type: pickers can send no type, or the wrong one.
+  const type = directType(raw);
+  if (!scan && type) return { bytes: raw, type };
+  const bmp = await createImageBitmap(new Blob([raw]), { imageOrientation: 'from-image' });
   // 48 MP phone photos are bigger than a canvas may be on iOS, so scale those down.
   const k = fitArea(bmp.width, bmp.height);
   const w = Math.round(bmp.width * k), h = Math.round(bmp.height * k);
@@ -410,6 +477,9 @@ async function normalizeImage(file, scan) {
   const ctx = canvas.getContext('2d');
   // Safari before 18 has no canvas filters, so there the scan look is done by hand.
   const native = 'filter' in Object.getPrototypeOf(ctx);
+  // The result is a JPEG, so see-through parts of a WebP or GIF go white, not black.
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, w, h);
   if (scan && native) ctx.filter = 'grayscale(1) contrast(1.6) brightness(1.08)';
   ctx.drawImage(bmp, 0, 0, w, h);
   bmp.close?.();
@@ -484,11 +554,16 @@ export async function extractLines(pdf) {
   for (let p = 1; p <= pdf.numPages; p++) {
     const page = await pdf.getPage(p);
     const tc = await page.getTextContent();
+    // Work on the page as it is shown. A page turned by /Rotate (landscape pages from many
+    // printers and scanners, and OCR'd phone scans) holds its text sideways in its own
+    // coordinates, and reading those directly jumbles every line.
+    const vp = page.getViewport({ scale: 1 });
     const lines = [];
     for (const it of tc.items) {
       if (!('str' in it)) continue;
-      const size = Math.hypot(it.transform[2], it.transform[3]) || it.height || 10;
-      const x = it.transform[4], y = it.transform[5];
+      const m = pdfjs.Util.transform(vp.transform, it.transform);
+      const size = Math.hypot(m[2], m[3]) || it.height || 10;
+      const x = m[4], y = vp.height - m[5];
       let line = lines.find((l) => Math.abs(l.y - y) < size * 0.4);
       if (!line) { line = { y, size, runs: [] }; lines.push(line); }
       line.size = Math.max(line.size, size);
@@ -584,6 +659,21 @@ export async function pdfToMarkdown(file, o) {
   return [out(`${baseName(file.name)}.md`, new TextEncoder().encode(linesToMarkdown(pages)), 'text/markdown')];
 }
 
+export async function pdfToLatex(file) {
+  const pdf = await openForRender(file.bytes, file.password);
+  let paper = 'a4paper';
+  try {
+    const vp = (await pdf.getPage(1)).getViewport({ scale: 1 });
+    // US Letter is 612 x 792; anything close to it gets letterpaper.
+    if (Math.abs(Math.min(vp.width, vp.height) - 612) < 6 && Math.abs(Math.max(vp.width, vp.height) - 792) < 6) paper = 'letterpaper';
+  } catch { /* keep A4 */ }
+  const pages = await extractLines(pdf);
+  await closePdf(pdf);
+  if (!pages.some((p) => p.length)) throw new Error(`${file.name} has no text layer to read. Run OCR PDF on it first.`);
+  const tex = blocksToLatex(linesToBlocks(pages), { title: baseName(file.name), paper });
+  return [out(`${baseName(file.name)}.tex`, new TextEncoder().encode(tex), 'application/x-tex')];
+}
+
 /* ---------- Security ---------- */
 export async function protect(file, o) {
   const doc = await loadPdf(file.bytes, { password: file.password });
@@ -609,8 +699,18 @@ export async function protect(file, o) {
 function dropEncryptionLeftovers(doc) {
   const ctx = doc.context;
   for (const [ref, obj] of ctx.enumerateIndirectObjects()) {
+    // pdf-lib runs the decryptor over the old xref stream too, which was never encrypted, so
+    // it often comes back unreadable. It would then be written out byte for byte, /Encrypt
+    // entry and all, and some readers would ask for a password again.
+    if (obj instanceof PDFInvalidObject) {
+      const head = new TextDecoder('latin1').decode(obj.data.subarray(0, 4096));
+      if (/\/Type\s*\/XRef\b|\/Encrypt\b/.test(head)) ctx.delete(ref);
+      continue;
+    }
     const dict = obj instanceof PDFDict ? obj : obj?.dict;
     if (!dict) continue;
+    // Object streams were unpacked on load and get rebuilt on save; the old ones only add bulk.
+    if (dict.get(PDFName.of('Type')) === PDFName.of('ObjStm')) { ctx.delete(ref); continue; }
     const isXref = dict.get(PDFName.of('Type')) === PDFName.of('XRef');
     const isEncryptDict = obj instanceof PDFDict && dict.has(PDFName.of('O')) && dict.has(PDFName.of('U')) && dict.has(PDFName.of('Filter'));
     if (isXref || isEncryptDict) ctx.delete(ref);
@@ -718,6 +818,16 @@ export async function applyOverlays(file, items, outName) {
     sans: StandardFonts.Helvetica, 'sans-bold': StandardFonts.HelveticaBold,
     serif: StandardFonts.TimesRoman, 'serif-bold': StandardFonts.TimesRomanBold, mono: StandardFonts.Courier,
   }[k] || StandardFonts.Helvetica));
+  // Lines of the page's own text that were edited: take the old words out of the page
+  // before the white patch and the new text go on top.
+  const erase = new Map();
+  for (const it of items) {
+    if (it.type !== 'whiteout' || !it.auto || !pages[it.page]) continue;
+    const r = toPdfRect(pages[it.page], it);
+    if (!erase.has(it.page)) erase.set(it.page, []);
+    erase.get(it.page).push({ x0: r.x, y0: r.y, x1: r.x + r.w, y1: r.y + r.h });
+  }
+  for (const [i, boxes] of erase) eraseTextOnPage(doc, pages[i], boxes);
   for (const it of items) {
     const page = pages[it.page];
     if (!page) continue;
@@ -744,7 +854,7 @@ export async function applyOverlays(file, items, outName) {
         page.drawLine({ start: pts[k - 1], end: pts[k], thickness, color, lineCap: LineCapStyle.Round });
       }
     } else if (it.type === 'image') {
-      const img = it.mime === 'image/png' ? await doc.embedPng(it.bytes) : await doc.embedJpg(it.bytes);
+      const img = await embedImage(doc, it.bytes);
       const pos = rotatedOrigin(r);
       page.drawImage(img, { ...pos, width: r.rot % 180 ? r.h : r.w, height: r.rot % 180 ? r.w : r.h, rotate });
     } else if (it.type === 'text') {

@@ -15,7 +15,9 @@ export async function readBytes(file) {
 
 // pdf.js transfers (and detaches) the buffer it is given, so always hand it a copy.
 export function openForRender(bytes, password) {
-  return pdfjs.getDocument({ data: bytes.slice(), password, isEvalSupported: false }).promise;
+  // fontExtraProperties keeps each font's real name and bold flag, which Edit PDF needs to
+  // match the look of a line being changed. Without it every font reads as plain sans-serif.
+  return pdfjs.getDocument({ data: bytes.slice(), password, isEvalSupported: false, fontExtraProperties: true }).promise;
 }
 
 // Files locked with only an owner password open with an empty user password. pdf.js does

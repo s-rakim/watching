@@ -10,7 +10,7 @@ For Excel, PowerPoint and HTML to PDF, PDF/A and chained workflows, which need r
 | --- | --- |
 | Organize | Merge, Split, Remove pages, Extract pages, Organize, Scan to PDF |
 | Optimize | Compress, Repair, OCR |
-| Convert | JPG to PDF, PDF to JPG, PDF to Word, PDF to Excel, PDF to PowerPoint, PDF to Markdown / text |
+| Convert | JPG to PDF, PDF to JPG, PDF to Word, PDF to Excel, PDF to PowerPoint, PDF to Markdown / text, PDF to LaTeX |
 | Word | Edit Word (a full word processor), Convert Word (to PDF, DOCX, ODT, RTF, HTML, Markdown, text) |
 | Edit | Edit (change existing text, add text, images, shapes, drawing, highlights in six colours or any custom colour, white out), Rotate, Page numbers, Watermark, Crop |
 | Security | Sign, Protect (AES-256), Unlock, Redact, Compare |
@@ -168,7 +168,15 @@ cd android && ./gradlew assembleRelease
 - PDF to Word has two layouts. Same layout (the default) rebuilds each page out of ordinary Word parts: ruled tables become real tables with their borders and shading, coloured or outlined boxes become boxes, rules stay rules, photos and logos are separate pictures, and text is paragraphs in its own font, size, weight and colour that reflow when you edit them. A faint watermark sits behind the text, anchored to the page, so moving a table doesn't move it. Charts and other drawings Word has no editable version of come across as a picture of just that drawing. Word uses the PDF's fonts if they're installed and a similar one if not, so lines can wrap a little differently. Flowing text gives plain paragraphs, headings and lists instead. PDF to Excel splits lines into columns where the gaps are, which works well on reports and statements made from spreadsheets. PDF to PowerPoint makes editable slides the same way (text boxes, shapes and pictures where they were on the page), or a picture of each page if you pick that.
 - Summarize uses the summariser built into recent Chrome when there is one, and otherwise picks the key sentences from the text itself.
 - Translate has two engines. **Automatic** (the default) uses DeepL when it's set up and the browser's own translator otherwise; you can also pick either. DeepL: Put your key in `Sheaf/.env` as `DEEPL_AUTH_KEY=your-key` (the free plan works) and start Sheaf with `npm run serve` or `npm run dev`: the Vite server relays the calls and adds the key, so the browser never sees it and DeepL's block on calls from web pages doesn't apply. On a plain static host there is no relay, so pick "On this device" instead, which uses Chrome's built-in translator (Chrome 138+ on desktop) and sends nothing anywhere. Either way you get the translated text as Word or Markdown; layout isn't kept. For a translated PDF with the layout intact, use Sheaf-D.
-- Word, Excel, PowerPoint and HTML to PDF, PDF/A and workflows need real software (LibreOffice, Chromium, Ghostscript) and live in Sheaf-D.
+- Edit PDF changes a line of the page's own text in the file itself: the old words are taken out of the page, not just hidden under a white box, so searching or copying finds only the new wording. The new line keeps the original's size, colour, weight and serif or sans look, using the standard PDF fonts.
+- PDF to LaTeX writes the headings, paragraphs and lists as a .tex file that compiles with pdfLaTeX, XeLaTeX or LuaLaTeX. Pictures and tables aren't carried over. To turn LaTeX into a PDF, use Sheaf-D, which has a real TeX engine.
+- Word, Excel, PowerPoint, HTML and LaTeX to PDF, PDF/A and workflows need real software (LibreOffice, Chromium, Ghostscript) and live in Sheaf-D.
 - Tested with Playwright on Pixel 7, iPhone 13 (portrait and landscape) and iPad viewports with emulated touch, plus a 1280px desktop: touch reordering, scrolling vs. drawing, tap-to-type, saving, and loading with the network off.
+
+## Testing every tool
+
+`npm run test:tools` runs every tool against real sample files in headless Chromium and opens what comes out to check it: page counts and order, the text on each page, rotation and crop boxes, encryption, picture sizes, the XML inside Word and PowerPoint files, where edits and OCR words land, and that phone photos come out upright. It also opens every tool at phone, 320px and desktop widths and goes through merge, edit, sign, redact and crop the way a person would. Add words after it to run only matching checks, for example `npm run test:tools -- merge ocr`. Outputs land in `tests/out` to open and look at.
+
+The sample files are in `tests/fixtures`, built by `python3 tests/make_fixtures.py` (it needs reportlab, Pillow, python-docx, ImageMagick and LibreOffice; the files are committed so the tests don't). GitHub Actions runs the whole thing on every pull request (`.github/workflows/tool-audit.yml`).
 
 Full setup, serving and troubleshooting: [../docs/guide.md](../docs/guide.md).
