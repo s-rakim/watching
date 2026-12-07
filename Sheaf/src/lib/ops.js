@@ -743,6 +743,9 @@ export async function applyOverlays(file, items, outName) {
       for (let k = 1; k < pts.length; k++) {
         page.drawLine({ start: pts[k - 1], end: pts[k], thickness, color, lineCap: LineCapStyle.Round });
       }
+    } else if (it.type === 'equation') {
+      const { drawEquationInRect } = await import('./latex/eqn.js');
+      await drawEquationInRect(doc, page, it.tex, r, rotatedOrigin(r), it.color);
     } else if (it.type === 'image') {
       const img = it.mime === 'image/png' ? await doc.embedPng(it.bytes) : await doc.embedJpg(it.bytes);
       const pos = rotatedOrigin(r);

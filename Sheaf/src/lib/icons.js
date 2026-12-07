@@ -1,5 +1,6 @@
 // Stroke icons drawn on a 24px grid. Kept inline so the app has no icon font dependency.
 const P = {
+  sigma: '<path d="M18 7V4H6l6 8-6 8h12v-3"/>',
   merge: '<path d="M8 3v6a4 4 0 0 0 4 4h0a4 4 0 0 1 4 4v4"/><path d="M16 3v6a4 4 0 0 1-4 4"/><path d="m13 18 3 3 3-3"/>',
   split: '<path d="M16 3h5v5"/><path d="M8 3H3v5"/><path d="M12 22v-8.3a4 4 0 0 0-1.2-2.8L3 3"/><path d="m15 9 6-6"/>',
   compress: '<path d="m4 14 6 0 0 6"/><path d="m20 10-6 0 0-6"/><path d="m14 10 7-7"/><path d="m3 21 7-7"/>',

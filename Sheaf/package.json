@@ -12,10 +12,12 @@
     "serve": "npm run build && vite preview --host --port 8080",
     "update": "git pull --ff-only && npm install && npm run serve",
     "test:pickers": "node scripts/check-pickers.mjs",
+    "test:latex": "node scripts/check-latex.mjs",
     "android": "npm run build && cap sync android",
     "test:live": "node --import ./scripts/live-sim/register.mjs scripts/live-sim/run.mjs"
   },
   "dependencies": {
+    "@cantoo/fontkit": "^2.0.12",
     "@cantoo/pdf-lib": "^2.11.1",
     "@capacitor/android": "^8.6.0",
     "@capacitor/app": "^8.1.2",
@@ -29,6 +31,7 @@
     "@tesseract.js-data/por": "^1.0.0",
     "@tesseract.js-data/spa": "^1.0.0",
     "jszip": "^3.10.2",
+    "mathjax-full": "^3.2.2",
     "pdfjs-dist": "^6.5.438",
     "tesseract.js": "^7.0.0"
   },

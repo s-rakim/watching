@@ -10,9 +10,9 @@ For Excel, PowerPoint and HTML to PDF, PDF/A and chained workflows, which need r
 | --- | --- |
 | Organize | Merge, Split, Remove pages, Extract pages, Organize, Scan to PDF |
 | Optimize | Compress, Repair, OCR |
-| Convert | JPG to PDF, PDF to JPG, PDF to Word, PDF to Excel, PDF to PowerPoint, PDF to Markdown / text |
+| Convert | JPG to PDF, PDF to JPG, PDF to Word, PDF to Excel, PDF to PowerPoint, PDF to Markdown / text, LaTeX to PDF |
 | Word | Edit Word (a full word processor), Convert Word (to PDF, DOCX, ODT, RTF, HTML, Markdown, text) |
-| Edit | Edit (change existing text, add text, images, shapes, drawing, highlights in six colours or any custom colour, white out), Rotate, Page numbers, Watermark, Crop |
+| Edit | Edit (change existing text, add text, images, LaTeX equations, shapes, drawing, highlights in six colours or any custom colour, white out), Rotate, Page numbers, Watermark, Crop |
 | Security | Sign, Protect (AES-256), Unlock, Redact, Compare |
 | Read & translate | Summarize, Translate |
 
@@ -56,6 +56,7 @@ To use it from your other devices over Tailscale, `npm run serve` builds it and 
 - `scripts/copy-ocr.mjs` copies Tesseract and its language data into `public/ocr` before `dev` and `build`, so OCR never fetches anything from a CDN.
 - `src/main.js` is the shell: routing, upload, the options panel, file and page grids, the result screen.
 - `src/editor.js` is the page editor behind Edit, Sign, Redact and Crop.
+- `src/latexedit.js` is the LaTeX screen. The typesetter lives in `src/lib/latex/` (see [LaTeX](#latex) below).
 - `src/wordedit.js` is the Edit Word screen, and `src/lib/wordcraft.js` talks to the WordCraft frame (open a file, take saves, run commands such as Export as PDF).
 
 ## Word documents
@@ -69,6 +70,20 @@ Edit Word and Convert Word are [WordCraft](https://github.com/storytold/wordcraf
 - The editor is about 18 MB over the network (52 MB unpacked). Sheaf fetches it in the background the first time it opens, so the Word tools work offline afterwards even if you never used them online.
 
 To move to a newer WordCraft, change `WORDCRAFT_REV` in `scripts/build-wordcraft.sh` and run it. It needs Rust with the `wasm32-unknown-unknown` target and `trunk` (`cargo install trunk --locked`). WordCraft is MIT OR Apache-2.0; its licence files and NOTICE ship in `public/wordcraft`.
+
+## LaTeX
+
+**LaTeX to PDF** is an editor with the source on one side and the typeset pages on the other, rebuilt a moment after you stop typing. Download the PDF or save the .tex. Drafts stay in the browser between visits. **Add image** gives a picture or a PDF to `\includegraphics`. In **Edit PDF**, the Equation tool puts a LaTeX formula anywhere on a page.
+
+It is Sheaf's own typesetter, written for the browser, not TeX itself:
+
+- Math is [MathJax](https://www.mathjax.org) (Apache-2.0) with every TeX package it ships: `amsmath` environments, matrices, `\newcommand`, colours, `\boxed`, `\cancel` and so on. Formulas are written into the PDF as vector outlines, so they print as sharp as pdflatex's.
+- Text is set in Computer Modern ([CMU fonts](https://cm-unicode.sourceforge.io), SIL Open Font License, in `src/lib/latex/fonts`), justified, with LaTeX's sizes, spacing and margins for `article`, `report` and `book`, and `geometry` options.
+- It covers what most documents use: sections, `\maketitle`, abstract, contents, lists (including `enumitem` labels), tables (`tabular`, `tabularx`, `booktabs`, `\multicolumn`), figures and captions, footnotes, `\label`/`\ref`/`\eqref`/`\pageref`, theorems and proofs, `thebibliography` with `\cite`, verbatim, links, `\newcommand`/`\newenvironment`.
+- It doesn't run TeX macros or packages it doesn't know, can't read `\input` files or `.bib` databases, and has no hyphenation, so lines break between words only. Anything it skips is listed under the editor with its line number, and the rest of the document still comes out.
+- Everything runs in a Web Worker on the device, about 3 MB in all, stored with the rest of the app, so it works offline.
+
+`npm run test:latex` compiles a sample document and a few hundred deliberately broken ones, and fails if any of them crashes, hangs or comes out empty.
 
 ## Phones, tablets and computers
 

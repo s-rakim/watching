@@ -349,3 +349,50 @@ mark.add { background: #dbeafe; color: #00507a; border-radius: 3px; padding: 1px
   .word-bar-label { display: none; }
   .word-actions .btn { padding: 8px 12px; }
 }
+
+/* LaTeX editor: source and preview side by side, one at a time on phones */
+.tex-shell .tex-mark { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; background: #fff0cc; color: #8a5200; flex: none; }
+.tex-status { flex: none; font-style: normal; font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: var(--bg); color: var(--ink-2); white-space: nowrap; }
+.tex-status:empty { display: none; }
+.tex-status[data-kind='ok'] { background: #e5eff5; color: #00507a; }
+.tex-status[data-kind='warn'] { background: #fff0cc; color: #8a5200; }
+.tex-status[data-kind='err'] { background: #fde2e2; color: var(--danger); }
+.tex-tabs { display: none; }
+.tex-work { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.tex-src { display: flex; flex-direction: column; min-height: 0; background: var(--surface); border-right: 1px solid var(--line); }
+.tex-tools { display: flex; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: thin; flex: none; }
+.tex-chip { font: inherit; font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; gap: 5px; min-height: 34px; padding: 4px 11px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; white-space: nowrap; flex: none; }
+.tex-chip:hover { background: var(--tint, #e5eff5); }
+select.tex-chip { width: auto; min-height: 34px; font-size: 13px; padding: 4px 8px; }
+.tex-editor { position: relative; flex: 1; min-height: 0; display: flex; font: 14px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace; }
+.tex-gutter { flex: none; width: 3.6em; padding: 12px 8px 12px 0; overflow: hidden; white-space: pre; text-align: right; color: #9aa5b1; background: #f7f9fb; border-right: 1px solid var(--line); user-select: none; }
+.tex-input { flex: 1; min-width: 0; margin: 0; padding: 12px 14px; border: 0; outline: 0; resize: none; font: inherit; color: var(--ink); background: var(--surface); tab-size: 2; white-space: pre; overflow: auto; }
+.tex-input:focus-visible { box-shadow: inset 0 0 0 2px var(--primary); }
+.tex-images { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 12px; border-top: 1px solid var(--line); font-size: 13px; color: var(--ink-2); flex: none; }
+.tex-img { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 8px; border-radius: 6px; background: var(--bg); }
+.tex-img button { display: grid; place-items: center; width: 22px; height: 22px; border: 0; border-radius: 5px; background: none; color: var(--ink-2); cursor: pointer; }
+.tex-img button:hover { background: var(--line); }
+.tex-log { flex: none; max-height: 34%; overflow-y: auto; border-top: 1px solid var(--line); background: #fffaf0; font-size: 13px; }
+.tex-log summary { position: sticky; top: 0; padding: 8px 12px; font-weight: 700; color: #8a5200; background: #fffaf0; cursor: pointer; }
+.tex-log ul { list-style: none; margin: 0; padding: 0 12px 10px; display: flex; flex-direction: column; gap: 4px; }
+.tex-log li { display: flex; gap: 8px; align-items: baseline; }
+.tex-log li button { font: inherit; font-weight: 700; flex: none; padding: 1px 6px; border: 0; border-radius: 5px; background: #fff0cc; color: #8a5200; cursor: pointer; }
+.tex-out { min-height: 0; overflow: auto; background: #e6e9ed; }
+.tex-pages { position: relative; min-height: 100%; display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 16px; }
+.tex-page canvas { display: block; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / 15%), 0 6px 18px rgb(0 0 0 / 8%); }
+@media (max-width: 900px) {
+  .tex-tabs { display: flex; gap: 4px; padding: 6px calc(10px + var(--safe-r)) 6px calc(10px + var(--safe-l)); background: var(--surface); border-bottom: 1px solid var(--line); }
+  .tex-tabs button { flex: 1; font: inherit; font-weight: 700; font-size: 14px; min-height: 40px; border: 0; border-radius: 8px; background: none; color: var(--ink-2); cursor: pointer; }
+  .tex-tabs button[aria-selected='true'] { background: var(--bg); color: var(--ink); }
+  .tex-work { grid-template-columns: 1fr; }
+  .tex-work[data-view='src'] .tex-out, .tex-work[data-view='out'] .tex-src { display: none; }
+  .tex-src { border-right: 0; }
+  .tex-editor { font-size: 16px; } /* iOS zooms into inputs smaller than 16px */
+}
+.modal.eq-modal { width: min(560px, calc(100vw - 32px)); }
+.eq-src { font: 15px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; resize: vertical; color: var(--ink); background: #fff; }
+.eq-view { display: grid; place-items: center; min-height: 96px; margin: 12px 0; padding: 14px; border: 1px dashed var(--line); border-radius: 12px; background: #fff; overflow: auto; }
+.eq-view img { max-width: 100%; max-height: 220px; height: auto; min-height: 24px; }
+.eq-view .spinner { width: 32px; height: 32px; border-width: 4px; }
+.eq-err { color: var(--danger); font-size: 14px; }
+.it-equation img { width: 100%; height: 100%; object-fit: contain; }

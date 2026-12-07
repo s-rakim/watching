@@ -1,0 +1,101 @@
+\documentclass[11pt]{article}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage[margin=1in]{geometry}
+\usepackage{hyperref}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}
+\newcommand{\norm}[1]{\left\lVert #1 \right\rVert}
+\DeclareMathOperator{\tr}{tr}
+\title{On the Behaviour of Things\thanks{Thanks to everyone.}}
+\author{Ada Lovelace\\ Analytical Engines Ltd \and Alan Turing \\ Bletchley}
+\date{\today}
+\begin{document}
+\maketitle
+\begin{abstract}
+We study things. This abstract is set in a smaller size and indented on both sides, as \LaTeX{} does by default. It runs for more than one line so that justification shows.
+\end{abstract}
+\tableofcontents
+\section{Introduction}\label{sec:intro}
+The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog. Mr. Smith arrived at 5 p.m. and left. Café, naïve, Ærøskøbing, Straße, Łódź --- all fine. A dash -- like this, and ``quotes'' and `single'.
+
+Here is inline math $\int_0^1 x^2\,dx = \frac{1}{3}$ and $\norm{v}$ and $\tr(A)$ inside a paragraph, which keeps going until it needs to wrap onto a second line to show line breaking with formulas $\sum_{k=1}^{n} k = \frac{n(n+1)}{2}$.
+
+\subsection{Lists}
+\begin{enumerate}
+  \item First item with some text that is long enough to wrap onto the next line so we can see the hanging indent working properly.
+  \item Second item
+  \begin{itemize}
+    \item Nested bullet
+    \item Another one with \emph{emphasis}
+  \end{itemize}
+  \item[(*)] Custom label
+\end{enumerate}
+\begin{description}
+  \item[Apples] are red or green, and this description runs on long enough to wrap to a second line.
+  \item[Pears] are pear-shaped.
+\end{description}
+
+\subsection{Equations}
+\begin{equation}
+  \label{eq:euler}
+  e^{i\pi} + 1 = 0
+\end{equation}
+Euler's identity \eqref{eq:euler} is famous. A matrix:
+\[
+  A = \begin{pmatrix} 1 & 2 \\ 3 & 4 \end{pmatrix}, \quad \det A = -2.
+\]
+\begin{align}
+  f(x) &= (x+1)^2 \label{eq:a}\\
+       &= x^2 + 2x + 1 \nonumber \\
+  g(x) &= \sqrt{x} \tag{$\star$}
+\end{align}
+See \eqref{eq:a}, \ref{eq:euler} and Section~\ref{sec:intro} on page~\pageref{sec:intro}.
+
+\begin{theorem}[Pythagoras]\label{thm:p}
+For a right triangle, $a^2+b^2=c^2$.
+\end{theorem}
+\begin{proof}
+Obvious from a picture.
+\end{proof}
+\begin{lemma}
+Lemma numbering shares Theorem~\ref{thm:p}'s counter.
+\end{lemma}
+\begin{definition}
+A \textbf{thing} is anything.
+\end{definition}
+
+\section{Tables and code}
+\begin{table}[h]
+\centering
+\begin{tabular}{lrc}
+\toprule
+Name & Score & Grade \\
+\midrule
+Alice & 93 & A \\
+Bob & 78 & C \\
+\bottomrule
+\end{tabular}
+\caption{Results}\label{tab:res}
+\end{table}
+Table~\ref{tab:res} shows results.\footnote{Made up, of course.}
+\begin{verbatim}
+def hello():
+    print("Hello, world!")   # comment
+\end{verbatim}
+Use \verb|\section{...}| to start a section, visit \url{https://example.com/a/very/long/path/that/keeps/going/and/going/forever.html}, or \href{https://example.com}{this link}.
+
+\begin{center}
+Centered text\\ on two lines.
+\end{center}
+\begin{quote}
+A quotation is indented on both sides and set like an ordinary paragraph that wraps.
+\end{quote}
+{\small Small text} {\Large Large text} \textsc{Small Caps} \texttt{typewriter} \textsf{sans} \underline{underlined} \textcolor{blue}{blue} {\color{red} red}.
+\begin{thebibliography}{9}
+\bibitem{knuth} D. Knuth, \emph{The \TeX book}, 1984.
+\bibitem{lamport} L. Lamport, \emph{\LaTeX: A Document Preparation System}, 1994.
+\end{thebibliography}
+As shown in \cite{knuth,lamport} and \cite[p.~5]{knuth}.
+\end{document}

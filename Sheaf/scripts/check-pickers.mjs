@@ -26,6 +26,9 @@ async function tinyDocx() {
 }
 const DOCX = await tinyDocx();
 
+// A LaTeX file with no extension, the way Android file apps hand it back.
+const TEX = Buffer.from('\\documentclass{article}\n\\begin{document}\nHello $x^2$\n\\end{document}\n');
+
 // 1×1 PNG
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 
@@ -65,10 +68,11 @@ async function run(label, ctxOpts, android) {
     const word = tool.mode === 'word' || tool.docs;
     const files = images
       ? Array.from({ length: n }, (_, i) => ({ name: `photo${i}.png`, mimeType: 'image/png', buffer: PNG }))
+      : tool.mode === 'latex' ? [{ name: 'document0', mimeType: 'application/octet-stream', buffer: TEX }]
       : word ? Array.from({ length: n }, (_, i) => ({ name: `document${i}`, mimeType: 'application/octet-stream', buffer: DOCX }))
       : Array.from({ length: n }, (_, i) => ({ name: `document${i}`, mimeType: 'application/octet-stream', buffer: tinyPdf() }));
     await chooser.setFiles(chooser.isMultiple() ? files : files[0]);
-    const opened = await page.locator(tool.mode === 'word' ? '.word-work' : '.work').waitFor({ timeout: 8000 }).then(() => true, () => false);
+    const opened = await page.locator(tool.mode === 'word' ? '.word-work' : tool.mode === 'latex' ? '.tex-work' : '.work').waitFor({ timeout: 8000 }).then(() => true, () => false);
     if (!opened) fail(`${tool.id}: picked file did not open (${(await page.locator('.toast').allInnerTexts()).join(' ') || 'no message'})`);
     else console.log(`  ✓ ${tool.id}`);
     await page.close();

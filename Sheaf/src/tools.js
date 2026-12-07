@@ -19,6 +19,8 @@ const LANG_OPTIONS = [['en', 'English'], ['es', 'Spanish'], ['fr', 'French'], ['
 // Word, OpenDocument, RTF, Markdown, HTML and plain text: everything the Word editor opens.
 const WORD = WORD_ACCEPT;
 const IMG = 'image/jpeg,image/png,image/webp,image/gif,image/bmp';
+// LaTeX source. Android hands most of these back as octet-stream, see asTexFile in latexedit.js.
+export const TEX_ACCEPT = '.tex,.ltx,.latex,.txt,text/x-tex,text/x-latex,text/plain';
 
 export const TOOLS = [
   {
@@ -138,9 +140,14 @@ export const TOOLS = [
     ],
   },
   {
+    id: 'latex', title: 'LaTeX to PDF', cat: 'convert', icon: 'sigma', hue: 'amber',
+    desc: 'Write LaTeX and watch it typeset as you type, equations and all. Save the PDF or the .tex file.',
+    mode: 'latex', accept: TEX_ACCEPT, action: 'Open', blank: true, blankLabel: 'Start writing',
+  },
+  {
     id: 'edit', title: 'Edit PDF', cat: 'edit', icon: 'edit', hue: 'pink',
-    desc: 'Change the text already on a page, add new text, images and shapes, draw, highlight or white out.',
-    mode: 'canvas', accept: PDF, action: 'Save PDF', palette: ['edittext', 'text', 'image', 'ink', 'highlight', 'rect', 'whiteout'],
+    desc: 'Change the text already on a page, add new text, images, equations and shapes, draw, highlight or white out.',
+    mode: 'canvas', accept: PDF, action: 'Save PDF', palette: ['edittext', 'text', 'image', 'equation', 'ink', 'highlight', 'rect', 'whiteout'],
   },
   {
     id: 'word-edit', title: 'Edit Word', cat: 'word', icon: 'fileWord', hue: 'blue',
