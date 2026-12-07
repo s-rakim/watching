@@ -10,6 +10,7 @@ import * as ops from './lib/ops.js';
 import * as conv from './lib/convert.js';
 import { mountCanvasEditor } from './editor.js';
 import { mountWordEditor } from './wordedit.js';
+import { mountLatexEditor, asTexFile, isImageFile } from './latexedit.js';
 import { asWordFile, convertDocument } from './lib/wordcraft.js';
 
 const app = document.getElementById('app');
@@ -85,9 +86,9 @@ function openTool(tool) {
         ${icon('upload', 22)} ${pickLabel(tool)}
         <input type="file" class="pick" accept="${pickerAccept(tool.accept)}" ${tool.multiple ? 'multiple' : ''} />
       </label>
-      ${tool.blank ? `<button class="btn btn-ghost" id="blank" type="button">${icon('filePlus', 18)} Start a blank document</button>` : ''}
+      ${tool.blank ? `<button class="btn btn-ghost" id="blank" type="button">${icon('filePlus', 18)} ${tool.blankLabel || 'Start a blank document'}</button>` : ''}
       ${tool.capture ? `<label class="btn btn-ghost has-pick">${icon('camera', 18)} Use camera<input type="file" class="pick" accept="image/*" capture="environment" /></label>` : ''}
-      <p class="hint">or drop ${tool.mode === 'images' ? 'images' : wordTool(tool) ? 'documents' : 'PDFs'} anywhere on this page</p>
+      <p class="hint">or drop ${tool.mode === 'images' ? 'images' : wordTool(tool) ? 'documents' : tool.mode === 'latex' ? 'a .tex file' : 'PDFs'} anywhere on this page</p>
     </section>`);
   $('#blank')?.addEventListener('click', () => { session.blank = true; workspace(); });
   if (handoff && tool.mode === 'word') { const f = handoff; handoff = null; addFiles([f]); }
@@ -96,7 +97,7 @@ function openTool(tool) {
 }
 
 const wordTool = (t) => t.mode === 'word' || t.docs;
-const pickLabel = (t) => t.mode === 'images' ? 'Select images' : wordTool(t) ? (t.multiple ? 'Select documents' : 'Select a document') : t.multiple ? 'Select PDF files' : 'Select PDF file';
+const pickLabel = (t) => t.mode === 'images' ? 'Select images' : t.mode === 'latex' ? 'Open a .tex file' : wordTool(t) ? (t.multiple ? 'Select documents' : 'Select a document') : t.multiple ? 'Select PDF files' : 'Select PDF file';
 
 function defaults(tool) {
   const o = { ...(tool.fixed || {}) };
@@ -149,6 +150,14 @@ async function openPdfFile(file) {
 async function addFiles(list) {
   if (!session) return;
   const { tool } = session;
+  // An open LaTeX editor takes .tex files and images itself.
+  if (session.latex) return session.latex.addFiles(list);
+  if (tool.mode === 'latex') {
+    const tex = (await Promise.all(list.map((f) => asTexFile(f).catch(() => null)))).find(Boolean);
+    if (!tex) return toast(list.some(isImageFile) ? 'Open or start a document first, then add images to it.' : 'Please choose a LaTeX file (.tex).');
+    session.files.push({ id: ++uid, name: tex.name, size: tex.size, file: tex });
+    return workspace();
+  }
   let ok;
   if (wordTool(tool)) ok = (await Promise.all(list.map((f) => asWordFile(f).catch(() => null)))).filter(Boolean);
   else {
@@ -185,6 +194,11 @@ function workspace() {
     // The editor has its own ribbon, so it gets the whole screen under one slim bar.
     app.innerHTML = '<div class="word-work"></div>';
     session.word = mountWordEditor($('.word-work'), session, { icon, toast, deliver: saveOut });
+    return;
+  }
+  if (tool.mode === 'latex') {
+    app.innerHTML = '<div class="word-work tex-shell"></div>';
+    session.latex = mountLatexEditor($('.word-work'), session, { icon, toast, deliver: saveOut });
     return;
   }
   shell(`
@@ -793,6 +807,7 @@ function route() {
   }
   currentHash = location.hash;
   session?.word?.destroy();
+  session?.latex?.destroy();
   document.querySelectorAll('dialog,.busy-overlay').forEach((n) => n.remove());
   const id = location.hash.replace(/^#\/?/, '');
   if (byId[id]) openTool(byId[id]); else home();

@@ -7,7 +7,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 const LABELS = {
   text: ['text', 'Text'], image: ['image', 'Image'], rect: ['square', 'Shape'], whiteout: ['eraser', 'White out'],
   signature: ['pen', 'Signature'], date: ['calendar', 'Date'], redact: ['redact', 'Redact area'], crop: ['crop', 'Crop frame'],
-  edittext: ['editText', 'Edit text'], ink: ['pencil', 'Draw'], highlight: ['highlighter', 'Highlight'],
+  edittext: ['editText', 'Edit text'], ink: ['pencil', 'Draw'], highlight: ['highlighter', 'Highlight'], equation: ['sigma', 'Equation'],
 };
 // Highlighter inks are drawn at 45% with multiply, so they need to be light and saturated.
 const HIGHLIGHTS = [['#ffe14d', 'Yellow'], ['#8be38f', 'Green'], ['#7fd0ff', 'Blue'], ['#ff9fd2', 'Pink'], ['#ffb763', 'Orange'], ['#c9a7ff', 'Purple']];
@@ -18,7 +18,7 @@ const tint = (hex, a) => {
   return `rgb(${(n >> 16) & 255} ${(n >> 8) & 255} ${n & 255} / ${a * 100}%)`;
 };
 // Items whose colour the user picks. White-out, redact and crop always look the same.
-const COLOURED = new Set(['text', 'ink', 'rect', 'highlight']);
+const COLOURED = new Set(['text', 'ink', 'rect', 'highlight', 'equation']);
 
 /**
  * Lines of text already on a page, in the same 0..1 page coordinates the editor uses.
@@ -136,6 +136,7 @@ export function mountCanvasEditor(stage, session, { icon, renderPage }) {
       }
       if (it.type === 'highlight') return `<div class="it it-highlight${sel}" data-id="${it.id}" style="${box};background:${tint(it.color, HIGHLIGHT_ALPHA)}">${del}${grip}</div>`;
       if (it.type === 'image') return `<div class="it it-image${sel}" data-id="${it.id}" style="${box}"><img src="${it.url}" alt="" draggable="false"/>${del}${grip}</div>`;
+      if (it.type === 'equation') return `<div class="it it-image it-equation${sel}" data-id="${it.id}" style="${box}" title="Double-click to change"><img src="${it.url}" alt="${esc(it.tex)}" draggable="false"/>${del}${grip}</div>`;
       const style = it.type === 'rect' ? `border:2px solid ${it.color};${it.fill ? `background:${it.color}` : ''}` : '';
       return `<div class="it it-${it.type}${sel}" data-id="${it.id}" style="${box};${style}">${del}${grip}</div>`;
     }).join('');
@@ -164,7 +165,7 @@ export function mountCanvasEditor(stage, session, { icon, renderPage }) {
     addEventListener('pointerup', end);
     addEventListener('pointercancel', end);
   }
-  const TAP_TOOLS = new Set(['text', 'date', 'signature', 'image', 'edittext']);
+  const TAP_TOOLS = new Set(['text', 'date', 'signature', 'image', 'edittext', 'equation']);
 
   layer.addEventListener('pointerdown', (e) => {
     // A second finger or the palm resting next to a stylus should not start anything.
@@ -189,7 +190,12 @@ export function mountCanvasEditor(stage, session, { icon, renderPage }) {
       let moved = false;
       const move = (ev) => {
         const p = rel(ev); moved = true;
-        if (resizing) { it.w = Math.max(0.02, Math.min(1 - o.x, o.w + p.x - start.x)); it.h = Math.max(0.015, Math.min(1 - o.y, o.h + p.y - start.y)); }
+        if (resizing && it.type === 'equation') {
+          // equations keep their proportions
+          const W = pageEl.clientWidth, Hh = pageEl.clientHeight;
+          it.w = Math.max(0.02, Math.min(1 - o.x, o.w + p.x - start.x, ((1 - o.y) * Hh) / (W * it.ar)));
+          it.h = (it.w * W * it.ar) / Hh;
+        } else if (resizing) { it.w = Math.max(0.02, Math.min(1 - o.x, o.w + p.x - start.x)); it.h = Math.max(0.015, Math.min(1 - o.y, o.h + p.y - start.y)); }
         else {
           it.x = Math.max(0, Math.min(1 - (o.w || 0), o.x + p.x - start.x)); it.y = Math.max(0, Math.min(1 - (o.h || 0), o.y + p.y - start.y));
           // a replaced line drags its white-out patch along with it
@@ -233,6 +239,7 @@ export function mountCanvasEditor(stage, session, { icon, renderPage }) {
 
   /** Put text, a date, a signature or an image where the page was tapped or clicked. */
   function place(tool, start) {
+    if (tool === 'equation') { openEquation(null, start); return; }
     if (tool === 'text' || tool === 'date') {
       const it = { id: ++st.seq, type: 'text', page: st.page, x: start.x, y: start.y, w: 0, h: 0, text: tool === 'date' ? new Date().toLocaleDateString() : 'Text', color: st.color, fontSize: st.fontSize / 792, font: st.font };
       st.items.push(it); st.sel = it.id; draw();
@@ -314,6 +321,72 @@ export function mountCanvasEditor(stage, session, { icon, renderPage }) {
     const ed = layer.querySelector(`[data-id="${it.id}"] .it-edit`);
     ed.focus();
     document.getSelection().selectAllChildren(ed);
+  }
+
+  layer.addEventListener('dblclick', (e) => {
+    const it = byEl(e.target.closest('.it-equation'));
+    if (it) openEquation(it);
+  });
+
+  /**
+   * Type LaTeX, see it typeset, put it on the page. Placed equations are saved as vector
+   * outlines, so they stay sharp at any zoom. MathJax loads the first time this opens.
+   */
+  async function openEquation(item, start) {
+    const d = document.createElement('dialog');
+    d.className = 'modal eq-modal';
+    d.innerHTML = `<form method="dialog">
+      <h3>${icon('sigma', 18)} ${item ? 'Change equation' : 'Add an equation'}</h3>
+      <label class="field"><span>LaTeX</span><textarea class="eq-src" rows="3" spellcheck="false" autocapitalize="off" autocorrect="off" placeholder="e.g. \\frac{-b \\pm \\sqrt{b^2-4ac}}{2a}"></textarea></label>
+      <div class="eq-view" aria-live="polite"><div class="spinner"></div></div>
+      <p class="eq-err" role="alert" hidden></p>
+      <div class="row end"><button class="btn btn-ghost" value="cancel" formnovalidate>Cancel</button><button class="btn btn-primary" value="ok" disabled>${item ? 'Update' : 'Add to page'}</button></div>
+    </form>`;
+    document.body.append(d);
+    const src = d.querySelector('.eq-src'), view = d.querySelector('.eq-view'), err = d.querySelector('.eq-err'), ok = d.querySelector('[value=ok]');
+    src.value = item ? item.tex : (st.lastTex || 'E = mc^2');
+    d.showModal();
+    src.focus(); src.select();
+    let api = null, shown = null, t = 0;
+    const color = item ? item.color : st.color;
+    const update = () => {
+      if (!api) return;
+      const tex = src.value.trim();
+      if (!tex) { view.innerHTML = ''; ok.disabled = true; shown = null; return; }
+      shown = api.previewEquation(tex, color);
+      view.innerHTML = `<img alt="" src="${shown.previewUrl}"/>`;
+      err.hidden = !shown.error;
+      err.textContent = shown.error ? `Check this: ${shown.error}` : '';
+      ok.disabled = !!shown.error;
+    };
+    src.addEventListener('input', () => { clearTimeout(t); t = setTimeout(update, 200); });
+    src.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !ok.disabled) { e.preventDefault(); d.close('ok'); } });
+    try { api = await import('./lib/latex/eqn.js'); update(); }
+    catch { view.innerHTML = ''; err.hidden = false; err.textContent = 'The equation typesetter could not load. Open Sheaf once with the server running so it can store it.'; }
+    d.addEventListener('close', () => {
+      clearTimeout(t);
+      const tex = src.value.trim();
+      d.remove();
+      if (d.returnValue !== 'ok' || !api || !tex) return;
+      const eq = api.previewEquation(tex, color);
+      if (eq.error) return;
+      st.lastTex = tex;
+      const W = pageEl.clientWidth, Hh = pageEl.clientHeight;
+      if (item) {
+        item.tex = tex; item.url = eq.url; item.ar = eq.ar;
+        item.h = (item.w * W * eq.ar) / Hh;
+        if (item.y + item.h > 1) item.y = Math.max(0, 1 - item.h);
+      } else {
+        // about the size of text at the chosen text size, a bit larger for display maths
+        const em = (st.fontSize / 792) * Hh * 1.2;
+        let w = Math.min(0.9, (em * 1.6 * (1 / eq.ar)) / W);
+        let hh = (w * W * eq.ar) / Hh;
+        if (hh > 0.5) { hh = 0.5; w = (hh * Hh) / (W * eq.ar); }
+        const it = { id: ++st.seq, type: 'equation', page: st.page, x: Math.max(0, Math.min(start.x, 1 - w)), y: Math.max(0, Math.min(start.y, 1 - hh)), w, h: hh, tex, url: eq.url, ar: eq.ar, color };
+        st.items.push(it); st.sel = it.id;
+      }
+      draw(); mountTools();
+    });
   }
 
   layer.addEventListener('input', (e) => { const it = byEl(e.target.closest('.it')); if (it) it.text = e.target.innerText.replace(/\n$/, ''); });
@@ -428,6 +501,7 @@ export function mountCanvasEditor(stage, session, { icon, renderPage }) {
       edittext: `${touch ? 'Tap' : 'Click'} any line of text on the page to change it.`,
       ink: touch ? 'Draw on the page with your finger or a stylus. Scroll from outside the page.' : 'Drag on the page to draw.',
       highlight: touch ? 'Run your finger over the text you want to highlight.' : 'Drag over the text you want to highlight.',
+      equation: `${touch ? 'Tap' : 'Click'} where the equation should go, then type it in LaTeX. ${touch ? 'Tap a placed one and use Change equation' : 'Double-click a placed one'} to change it.`,
     }[st.active];
     host.innerHTML = `
       ${palette.length > 1 ? `<div class="field"><span>Tool</span><div class="tool-grid">${palette.map((p) => `<button type="button" class="tool-btn" data-tool="${p}" aria-pressed="${st.active === p}">${icon(LABELS[p][0], 18)}<span>${LABELS[p][1]}</span></button>`).join('')}</div></div>` : ''}
@@ -436,6 +510,7 @@ export function mountCanvasEditor(stage, session, { icon, renderPage }) {
       ${showInk ? swatches('color', palette.includes('ink') || palette.includes('rect') ? 'Colour for text, pen and shapes' : 'Text colour', INKS) : ''}
       ${showSize ? `<label class="field"><span>Text size</span><input type="number" data-st="fontSize" min="6" max="96" value="${st.fontSize}"/></label>` : ''}
       ${focus === 'ink' ? `<label class="field"><span>Pen width</span><input type="range" data-st="inkWidth" min="1" max="14" step="1" value="${st.inkWidth}"/></label>` : ''}
+      ${selItem?.type === 'equation' ? '<button type="button" class="btn btn-ghost" data-eqedit>Change equation</button>' : ''}
       ${focus === 'rect' ? `<label class="check"><input type="checkbox" data-st="fill" ${st.fill ? 'checked' : ''}/> <span>Fill shapes</span></label>` : ''}
       ${tip ? `<p class="note">${tip}</p>` : ''}
       <p class="note small">${countText()}${touch ? 'Tap an item, then its red button to remove it.' : 'Select an item and press Delete to remove it.'}</p>`;
@@ -443,6 +518,7 @@ export function mountCanvasEditor(stage, session, { icon, renderPage }) {
       const t = e.target.closest('[data-tool]');
       if (t) pickTool(t.dataset.tool);
       if (e.target.closest('[data-sig]')) openSignature();
+      if (e.target.closest('[data-eqedit]')) { const it = st.items.find((i) => i.id === st.sel); if (it) openEquation(it); }
       const sw = e.target.closest('[data-swatch]');
       if (sw) { st[sw.dataset.swatch] = sw.dataset.val; restyle(sw.dataset.swatch); mountTools(); }
     };
@@ -472,6 +548,9 @@ export function mountCanvasEditor(stage, session, { icon, renderPage }) {
     if (k === 'inkWidth' && it.type === 'ink') it.width = st.inkWidth / pageEl.clientHeight;
     if (k === 'fontSize' && it.type === 'text') it.fontSize = st.fontSize / 792;
     if (k === 'fill' && it.type === 'rect') it.fill = st.fill;
+    if (k === 'color' && it.type === 'equation') {
+      import('./lib/latex/eqn.js').then((api) => { it.url = api.previewEquation(it.tex, it.color).url; draw(); }).catch(() => {});
+    }
     draw();
   }
 
