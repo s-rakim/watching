@@ -13,9 +13,20 @@ if not exist node_modules (
   echo Installing packages, this only happens once...
   call npm install || (pause & exit /b 1)
 )
-if not exist dist\index.html (
+rem Build when there is no build yet, or when the code changed since the last one (after a
+rem git pull), so installed apps get the new version and its offline copy.
+set "HEAD="
+for /f %%h in ('git rev-parse HEAD 2^>nul') do set "HEAD=%%h"
+set "BUILT="
+if exist dist\.built-from set /p BUILT=<dist\.built-from
+set "REBUILD="
+if not exist dist\index.html set REBUILD=1
+if defined HEAD if not "%HEAD%"=="%BUILT%" set REBUILD=1
+if defined REBUILD (
   echo Building Sheaf...
+  call npm install --no-audit --no-fund || (pause & exit /b 1)
   call npm run build || (pause & exit /b 1)
+  if defined HEAD (>dist\.built-from echo %HEAD%)
 )
 
 rem Its own minimised window. Closing that window stops Sheaf.

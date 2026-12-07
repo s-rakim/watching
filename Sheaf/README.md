@@ -66,7 +66,7 @@ Edit Word and Convert Word are [WordCraft](https://github.com/storytold/wordcraf
 - **Convert Word** runs the same editor out of sight: it opens each file and saves it in the format you pick.
 - After **PDF to Word**, the result screen has an **Edit it in Sheaf** button that opens the new .docx in the editor.
 - The editor draws with WebGPU, or WebGL2 where WebGPU is missing, so it needs a browser from the last few years. On phones it starts on WebGL2, which is the more reliable of the two there.
-- The first open downloads the editor (about 18 MB over the network, 52 MB unpacked). After that the browser keeps a copy, and the installed app works offline.
+- The editor is about 18 MB over the network (52 MB unpacked). Sheaf fetches it in the background the first time it opens, so the Word tools work offline afterwards even if you never used them online.
 
 To move to a newer WordCraft, change `WORDCRAFT_REV` in `scripts/build-wordcraft.sh` and run it. It needs Rust with the `wasm32-unknown-unknown` target and `trunk` (`cargo install trunk --locked`). WordCraft is MIT OR Apache-2.0; its licence files and NOTICE ship in `public/wordcraft`.
 
@@ -104,6 +104,8 @@ Sheaf is a progressive web app. Once installed it opens in its own window, and i
 - **Linux and Windows:** Chrome or Edge, same as macOS. Firefox doesn't install web apps but runs Sheaf fine in a tab.
 
 When a new version is deployed, an open Sheaf shows "A new version of Sheaf is ready" with a Reload button. It never reloads by itself, so nothing you are working on gets lost.
+
+**Offline.** Open Sheaf once with the server running and it keeps a full copy: the app, every tool, and in the background the OCR engine and Word editor (about 80 MB, skipped on connections set to save data). After that the installed app opens and works with the server off, from the Start menu or dock like any other app. The server only matters again to pick up a new version: start it, open Sheaf, and tap Reload when it says a new version is ready. If you only ever see "Sheaf's server isn't running", this browser never got that first full copy; start the server and open Sheaf once.
 
 Installing and offline use need a secure address: `https://`, or `http://localhost` on the same machine. Over plain `http://` from another device (for example `http://my-pc:8080` on a tailnet) every tool still works, but there is no install option, no offline copy and no share sheet. `tailscale serve` gives you an `https://` address; see the main README.
 
