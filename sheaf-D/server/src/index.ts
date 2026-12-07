@@ -23,6 +23,7 @@ import {
 } from './tools/convert.js';
 import { summarize, translate } from './tools/text.js';
 import { workflow } from './tools/workflow.js';
+import { latexToPdf, pdfToLatex } from './tools/latex.js';
 
 const TOOLS: Record<string, Tool> = {
   merge,
@@ -49,6 +50,8 @@ const TOOLS: Record<string, Tool> = {
   'pdf-to-word': pdfToWord,
   'pdf-to-powerpoint': pdfToPowerpoint,
   'pdf-to-excel': pdfToExcel,
+  'latex-to-pdf': latexToPdf,
+  'pdf-to-latex': pdfToLatex,
   summarize,
   translate,
 };
@@ -103,7 +106,7 @@ async function probe(cmd: string, args: string[]): Promise<string | null> {
 let capabilities: Promise<Record<string, unknown>> | null = null;
 function detect() {
   capabilities ??= (async () => {
-    const [qpdfV, gsV, office, ocrV, langs, poppler, py, deepl, pairs] = await Promise.all([
+    const [qpdfV, gsV, office, ocrV, langs, poppler, py, deepl, pairs, latexmk] = await Promise.all([
       probe('qpdf', ['--version']),
       probe('gs', ['--version']),
       probe(process.env.SOFFICE_BIN || 'soffice', ['--version']),
@@ -113,6 +116,7 @@ function detect() {
       probe(process.env.PYTHON_BIN || 'python3', ['-c', 'import pdf2docx, pdfplumber, openpyxl, PIL; print("ok")']),
       probe(process.env.PYTHON_BIN || 'python3', ['-c', 'import deepl; print("ok")']),
       probe(process.env.PYTHON_BIN || 'python3', [path.join(PY_DIR, 'text_tools.py'), 'langs']),
+      probe('latexmk', ['-v']),
     ]);
     let argosPairs: string[][] = [];
     try {
@@ -129,6 +133,7 @@ function detect() {
       poppler: !!poppler,
       python: py === 'ok',
       chromium: !!browserPath(),
+      latex: !!latexmk,
       // Translate has two engines: DeepL (needs the library and a key, which never leaves the
       // server) and Argos (offline, needs language packs). Either one switches the tool on.
       deepl: hasDeepl,
@@ -213,7 +218,9 @@ async function send(res: Response, dir: string, outputs: Output[], tool: string)
 function zip(target: string, outputs: Output[]): Promise<void> {
   return new Promise((resolve, reject) => {
     const stream = createWriteStream(target);
-    const archive = archiver('zip', { zlib: { level: 6 } });
+    // One file at a time, so the zip lists them in order (page 1, 2, 3...). With archiver's
+    // default of four at once, whichever file is checked first goes in first.
+    const archive = archiver('zip', { zlib: { level: 6 }, statConcurrency: 1 });
     stream.on('close', () => resolve());
     archive.on('error', reject);
     archive.pipe(stream);

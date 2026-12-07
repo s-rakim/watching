@@ -43,6 +43,10 @@ ARG OCR_LANGS="deu fra spa ita por nld"
 # MB, plus a CPU build of PyTorch. Two-letter codes, space separated. DeepL needs none of this.
 # Example: TRANSLATE_LANGS="es fr de" docker compose up -d --build
 ARG TRANSLATE_LANGS=""
+
+# LaTeX to PDF uses TeX Live (pdfLaTeX, XeLaTeX, LuaLaTeX and latexmk), about 400 MB.
+# Build with LATEX=false to leave it out; the tool then says it isn't available.
+ARG LATEX=true
 ENV ARGOS_PACKAGES_DIR=/opt/argos/packages \
     ARGOS_DEVICE_TYPE=cpu
 COPY server/py/install_argos.py /tmp/install_argos.py
@@ -59,6 +63,9 @@ RUN apt-get update \
       fonts-liberation fonts-dejavu-core fonts-noto-core fonts-noto-cjk \
       fonts-crosextra-carlito fonts-crosextra-caladea \
       tini ca-certificates \
+      $(if [ "$LATEX" = "true" ]; then echo texlive-latex-base texlive-latex-recommended texlive-latex-extra \
+          texlive-fonts-recommended texlive-xetex texlive-luatex texlive-bibtex-extra texlive-science \
+          texlive-lang-greek texlive-lang-cyrillic latexmk lmodern biber fonts-noto-extra; fi) \
  && pip3 install --no-cache-dir --break-system-packages pdf2docx pdfplumber openpyxl deepl \
  && if [ -n "$TRANSLATE_LANGS" ]; then \
       pip3 install --no-cache-dir --break-system-packages torch --index-url https://download.pytorch.org/whl/cpu \

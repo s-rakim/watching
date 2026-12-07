@@ -12,7 +12,7 @@ import {
   pushGraphicsState,
   rgb,
 } from 'pdf-lib';
-import { Job, Output, Tool, UserError, ext, needFiles, parseRanges, python, stem } from '../lib.js';
+import { Job, Output, Tool, UserError, needFiles, parseRanges, python, stem } from '../lib.js';
 
 const UNICODE_FONTS = [
   process.env.SHEAF_FONT ?? '',
@@ -164,15 +164,17 @@ export const watermark: Tool = async (job) => {
   let stampBytes: Buffer | null = null;
   let stampIsPng = false;
   if (kind === 'image' && stampFile) {
-    stampIsPng = ext(stampFile.name) === 'png';
-    if (!stampIsPng && !['jpg', 'jpeg'].includes(ext(stampFile.name))) {
-      const converted = job.out('stamp.png');
-      await python('img_normalize.py', [stampFile.path, converted, 'png']);
-      stampBytes = await fs.readFile(converted);
-      stampIsPng = true;
-    } else {
-      stampBytes = await fs.readFile(stampFile.path);
+    // Always through Pillow: it turns phone photos upright (EXIF), and the bytes decide
+    // the type, not the file name. JPEGs stay JPEGs, everything else keeps its transparency.
+    const head = (await fs.readFile(stampFile.path)).subarray(0, 4);
+    stampIsPng = !(head[0] === 0xff && head[1] === 0xd8);
+    const converted = job.out(stampIsPng ? 'stamp.png' : 'stamp.jpg');
+    try {
+      await python('img_normalize.py', [stampFile.path, converted, stampIsPng ? 'png' : 'jpg']);
+    } catch {
+      throw new UserError(`${stampFile.name} is not an image this tool can read.`);
     }
+    stampBytes = await fs.readFile(converted);
   }
 
   for (const file of pdfs) {
@@ -239,7 +241,9 @@ export const pageNumbers: Tool = async (job: Job) => {
   const size = Number(o.fontSize ?? 12);
   const anchor: Anchor = ALL_ANCHORS.includes(o.position) ? o.position : 'bc';
   const margin = { small: 18, medium: 32, large: 54 }[String(o.margin ?? 'medium')] ?? 32;
-  const start = parseInt(o.start ?? '1', 10) || 1;
+  // 0 is a real choice (a cover page numbered 0), so only fall back when it isn't a number.
+  const parsed = parseInt(o.start ?? '1', 10);
+  const start = Number.isFinite(parsed) ? parsed : 1;
   const outs: Output[] = [];
 
   for (const file of job.files) {
@@ -293,13 +297,17 @@ export const imagesToPdf: Tool = async (job) => {
   let doc = await PDFDocument.create();
 
   for (const [i, file] of job.files.entries()) {
-    const normalised = job.out(`img-${i}.jpg`);
+    // PNGs (screenshots, scans of text, diagrams) stay lossless; everything else becomes a JPEG.
+    const head = (await fs.readFile(file.path)).subarray(0, 4);
+    const png = head[0] === 0x89 && head[1] === 0x50 && head[2] === 0x4e && head[3] === 0x47;
+    const normalised = job.out(`img-${i}.${png ? 'png' : 'jpg'}`);
     try {
-      await python('img_normalize.py', [file.path, normalised, 'jpg']);
+      await python('img_normalize.py', [file.path, normalised, png ? 'png' : 'jpg']);
     } catch {
       throw new UserError(`${file.name} is not an image this tool can read.`);
     }
-    const image = await doc.embedJpg(await fs.readFile(normalised));
+    const bytes = await fs.readFile(normalised);
+    const image = png ? await doc.embedPng(bytes) : await doc.embedJpg(bytes);
     let pw: number;
     let ph: number;
     if (!paper) {

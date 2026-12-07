@@ -9,6 +9,7 @@ export interface Health {
   poppler: boolean;
   python: boolean;
   chromium: boolean;
+  latex?: boolean;
   languages: string[];
   translate?: boolean;
   deepl?: boolean;
