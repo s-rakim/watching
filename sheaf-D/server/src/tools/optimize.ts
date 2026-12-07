@@ -1,11 +1,21 @@
 import { promises as fs } from 'node:fs';
-import { Output, Tool, UserError, needFiles, qpdf, run, stem } from '../lib.js';
+import { Output, Tool, UserError, needFiles, python, qpdf, run, stem } from '../lib.js';
 
-const LEVELS: Record<string, { preset: string; dpi: number }> = {
-  extreme: { preset: '/screen', dpi: 72 },
-  recommended: { preset: '/ebook', dpi: 150 },
-  light: { preset: '/printer', dpi: 300 },
+const LEVELS: Record<string, { preset: string; dpi: number; quality: number }> = {
+  extreme: { preset: '/screen', dpi: 72, quality: 50 },
+  recommended: { preset: '/ebook', dpi: 150, quality: 72 },
+  light: { preset: '/printer', dpi: 300, quality: 85 },
 };
+
+/** The words of a PDF as pdftotext reads them, with spacing ignored. Null if it can't tell. */
+async function textOf(file: string): Promise<string | null> {
+  try {
+    const { stdout } = await run('pdftotext', ['-enc', 'UTF-8', file, '-'], { timeout: 120_000 });
+    return stdout.replace(/\s+/g, '');
+  } catch {
+    return null;
+  }
+}
 
 export const compress: Tool = async (job) => {
   needFiles(job, 1, 'PDF');
@@ -46,6 +56,19 @@ export const compress: Tool = async (job) => {
       }
       throw err;
     });
+    // Ghostscript rewrites every font, and with some it loses which glyph is which letter:
+    // "fi" ligatures turn into other characters, or a whole font stops copying as text. If
+    // the words read differently afterwards, shrink only the pictures instead.
+    const [textBefore, textAfter] = await Promise.all([textOf(file.path), textOf(out)]);
+    if (textBefore !== null && textBefore !== textAfter) {
+      const safe = job.out(`${outs.length}-images-only.pdf`);
+      try {
+        await python('compress_images.py', [file.path, safe, String(level.dpi), String(level.quality)]);
+        await fs.copyFile(safe, out);
+      } catch {
+        await fs.copyFile(file.path, out);
+      }
+    }
     // Already-tight files can come out bigger. Hand back the original then.
     const [before, after] = await Promise.all([fs.stat(file.path), fs.stat(out)]);
     if (after.size >= before.size) await fs.copyFile(file.path, out);

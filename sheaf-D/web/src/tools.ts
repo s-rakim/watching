@@ -28,6 +28,7 @@ import {
   RotateCw,
   ScanText,
   Scissors,
+  Sigma,
   Signature,
   Table,
   Trash2,
@@ -69,7 +70,7 @@ export type Field =
   | (FieldBase & { type: 'file'; accept: string });
 
 export type Workspace = 'pages' | 'editor' | 'crop' | 'compare' | 'word';
-export type Capability = 'qpdf' | 'ghostscript' | 'libreoffice' | 'ocr' | 'poppler' | 'python' | 'chromium' | 'translate';
+export type Capability = 'qpdf' | 'ghostscript' | 'libreoffice' | 'ocr' | 'poppler' | 'python' | 'chromium' | 'translate' | 'latex';
 
 export interface ToolDef {
   id: string;
@@ -486,6 +487,47 @@ export const TOOLS: ToolDef[] = [
         ],
       },
     ],
+  },
+  {
+    id: 'latex-to-pdf',
+    name: 'LaTeX to PDF',
+    blurb: 'Compile a .tex file, or a .zip of a whole LaTeX project with its pictures and bibliography, into a PDF.',
+    category: 'convert-to',
+    icon: Sigma,
+    accept: ['tex', 'zip'],
+    multiple: true,
+    noun: 'LaTeX file',
+    action: 'Compile to PDF',
+    working: 'Compiling your document',
+    needs: ['latex'],
+    defaults: { engine: 'auto' },
+    fields: [
+      {
+        type: 'choice',
+        key: 'engine',
+        label: 'Engine',
+        options: [
+          { value: 'auto', label: 'Automatic', hint: 'XeLaTeX when the document uses fontspec or non-Latin letters, pdfLaTeX otherwise' },
+          { value: 'pdflatex', label: 'pdfLaTeX' },
+          { value: 'xelatex', label: 'XeLaTeX' },
+          { value: 'lualatex', label: 'LuaLaTeX' },
+        ],
+      },
+    ],
+    missingHint: 'LaTeX to PDF needs TeX Live on the machine running Sheaf-D. The Docker image has it unless it was built with LATEX=false.',
+  },
+  {
+    id: 'pdf-to-latex',
+    name: 'PDF to LaTeX',
+    blurb: 'Get the text as LaTeX source, with its headings, paragraphs and lists, ready to edit and compile.',
+    category: 'convert-from',
+    icon: Sigma,
+    accept: ['pdf'],
+    multiple: true,
+    noun: 'PDF',
+    action: 'Convert to LaTeX',
+    working: 'Writing your LaTeX',
+    needs: ['python'],
   },
   {
     id: 'pdf-to-word',

@@ -51,8 +51,8 @@ To reach it from your own devices anywhere, Tailscale is the safer option: `tail
 | --- | --- |
 | Organize | Merge PDF, Split PDF, Remove pages, Extract pages, Organize PDF, Scan to PDF, Workflow |
 | Optimize | Compress PDF, Repair PDF, OCR PDF |
-| Convert to PDF | JPG to PDF, Word to PDF, PowerPoint to PDF, Excel to PDF, HTML to PDF |
-| Convert from PDF | PDF to JPG, PDF to Word, PDF to PowerPoint, PDF to Excel, PDF to PDF/A |
+| Convert to PDF | JPG to PDF, Word to PDF, PowerPoint to PDF, Excel to PDF, HTML to PDF, LaTeX to PDF |
+| Convert from PDF | PDF to JPG, PDF to Word, PDF to PowerPoint, PDF to Excel, PDF to PDF/A, PDF to LaTeX |
 | Edit | Edit Word, Edit PDF, Rotate PDF, Add page numbers, Add watermark, Crop PDF |
 | Security | Unlock PDF, Protect PDF, Sign PDF, Redact PDF, Compare PDF |
 | Read & translate | Summarize PDF, Translate PDF (DeepL key or offline packs, see below) |
@@ -130,6 +130,12 @@ OCR ships with English, German, French, Spanish, Italian, Portuguese and Dutch. 
 docker compose build --build-arg OCR_LANGS="deu jpn chi_sim"
 ```
 
+LaTeX to PDF uses TeX Live (pdfLaTeX, XeLaTeX, LuaLaTeX and latexmk, with the recommended and extra package sets, BibTeX and Biber), which adds about 400 MB to the image. Upload a `.tex` file, or a `.zip` of the whole project with its pictures, chapters and `.bib` files: the file named `main.tex`, or else the one with `\documentclass`, is compiled, with bibliography and cross-reference runs done for you. **Automatic** picks XeLaTeX when the document loads fontspec or has letters pdfLaTeX has no fonts for, pdfLaTeX otherwise. Documents can't run shell commands or read files outside their own folder. If compiling fails, you get the first error and its line number. To leave TeX Live out of the image:
+
+```sh
+docker compose build --build-arg LATEX=false
+```
+
 Translate PDF needs at least one of two things. You can set up both and choose per job.
 
 **DeepL (online).** Get an API key from your account page at deepl.com (the free plan works, 500,000 characters a month, and a PDF costs at least 50,000 of them however short it is). Put it in a file called `.env` next to `docker-compose.yml`:
@@ -163,19 +169,21 @@ Every tool that needs an outside program will tell you when that program is miss
 | Program | Used by |
 | --- | --- |
 | qpdf | Merge, Split, Remove, Extract, Organize, Rotate, Protect, Unlock, Repair |
-| Ghostscript | Compress, Repair |
+| Ghostscript | Compress, Repair (Compress falls back to PyMuPDF, which only touches pictures, when Ghostscript would garble a font's text) |
 | LibreOffice | Word, PowerPoint and Excel to PDF, and the fallback for PDF to Word and PowerPoint when a file can't be read piece by piece |
 | OCRmyPDF and Tesseract | OCR, PDF to PDF/A |
 | Poppler (`pdftoppm`, `pdfimages`) | PDF to JPG |
 | Chromium or Chrome | HTML to PDF |
 | Python 3 with `pdf2docx` (which brings PyMuPDF and NumPy), `pdfplumber`, `openpyxl`, `Pillow` | PDF to Word, PowerPoint and Excel, JPG to PDF, Scan to PDF, Summarize, and drawing watermarks and page numbers in scripts like Chinese, Arabic and Hindi (with libraqm for joined Arabic letters) |
+| TeX Live and `latexmk` | LaTeX to PDF |
 | `deepl` (pip) and a `DEEPL_AUTH_KEY` environment variable | Translate with DeepL |
 | `argostranslate` (optional, pip) | Translate offline. Run `python3 server/py/install_argos.py es fr` for the languages you want |
 
 On Debian or Ubuntu that is roughly:
 
 ```sh
-sudo apt install qpdf ghostscript poppler-utils ocrmypdf tesseract-ocr libreoffice chromium python3-pip
+sudo apt install qpdf ghostscript poppler-utils ocrmypdf tesseract-ocr libreoffice chromium python3-pip \
+  texlive-latex-recommended texlive-latex-extra texlive-xetex texlive-luatex latexmk
 pip install pdf2docx pdfplumber openpyxl pillow deepl
 ```
 
@@ -203,9 +211,14 @@ Other commands:
 
 ```sh
 npm test            # server unit tests
+python3 tests/audit.py --url http://localhost:8080   # every tool, end to end, against a running server
 npm run typecheck   # both packages
 npm run build       # production build of the web app
 ```
+
+`tests/audit.py` posts real sample files (shared with Sheaf, in `../Sheaf/tests/fixtures`) to every tool and checks what comes back: page counts and order, text, rotation, encryption, pictures, Word, PowerPoint and Excel contents, LaTeX projects. Add words to run only matching checks (`python3 tests/audit.py merge ocr`). It needs `requests pypdf pdfplumber python-docx python-pptx openpyxl pillow reportlab`. GitHub Actions runs it on every pull request.
+
+Known limit: PDF to PDF/A goes through Ghostscript, and Ghostscript 10.0x drops part of the glyph-to-letter map of some fonts (ligatures such as "fi" in LibreOffice and Word exports, and some subset fonts with Greek or Cyrillic). The PDF/A looks right, but copying or searching that text gives wrong characters. The audit reports these files instead of failing.
 
 Adding a server tool: write a function in `server/src/tools/` that takes the uploaded files and options and returns output files, register it in `server/src/index.ts`, then describe its name, icon and options in `web/src/tools.ts`. The options form, upload, progress and download screens come for free.
 

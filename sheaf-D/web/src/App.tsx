@@ -161,6 +161,7 @@ function SettingsDialog({
     ['OCR (Tesseract)', health?.ocr],
     ['Poppler', health?.poppler],
     ['Chromium', health?.chromium],
+    ['LaTeX (TeX Live)', health?.latex],
     ['Python converters', health?.python],
   ];
 

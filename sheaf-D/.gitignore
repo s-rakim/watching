@@ -7,3 +7,4 @@ server/tmp
 __pycache__
 *.pyc
 web/public/wordcraft
+tests/out/

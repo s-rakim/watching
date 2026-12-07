@@ -117,6 +117,11 @@ export const TOOLS = [
     fields: [{ key: 'format', label: 'Output', type: 'segmented', default: 'md', options: [['md', 'Markdown'], ['txt', 'Plain text']] }],
   },
   {
+    id: 'pdf-to-latex', title: 'PDF to LaTeX', cat: 'convert', icon: 'sigma', hue: 'amber',
+    desc: 'Get the text as LaTeX source, with its headings, paragraphs and lists, ready to edit and compile.',
+    mode: 'files', accept: PDF, multiple: true, action: 'Convert to LaTeX',
+  },
+  {
     id: 'pdf-to-word', title: 'PDF to Word', cat: 'convert', icon: 'fileWord', hue: 'amber',
     desc: 'Get an editable DOCX that looks like your PDF, with its fonts, colours, tables and pictures.',
     mode: 'files', accept: PDF, multiple: true, action: 'Convert to Word', busy: 'Building your document…',

@@ -582,6 +582,7 @@ function validate() {
   if (tool.select === 'keep' && !selected.size) throw new Error('Click the pages you want to extract.');
   if (tool.id === 'split' && opts.how === 'ranges' && !opts.ranges.trim()) throw new Error('Type the page ranges to split out, such as 1-3, 4-6.');
   if (tool.id === 'watermark' && opts.kind === 'image' && !opts.image) throw new Error('Choose an image for the watermark.');
+  if (tool.id === 'watermark' && opts.kind !== 'image' && !String(opts.text || '').trim()) throw new Error('Type the watermark text first.');
   if (tool.id === 'unlock' && !files.some((f) => f.locked)) {
     // Owner-locked files open without a prompt but still carry restrictions; saving clears them.
   }
@@ -630,6 +631,7 @@ async function execute(tool, files, opts, progress) {
     case 'word-convert': return { outputs: await each(async (f) => [await convertDocument(f.file, opts.format)]) };
     case 'pdf-to-jpg': return { outputs: await each((f, p) => ops.pdfToImages(f, opts, p)) };
     case 'pdf-to-markdown': return { outputs: await each((f) => ops.pdfToMarkdown(f, opts)) };
+    case 'pdf-to-latex': return { outputs: await each((f) => ops.pdfToLatex(f)) };
     case 'pdf-to-word': return { outputs: await each((f, p) => conv.pdfToWord(f, opts, p)) };
     case 'pdf-to-excel': return { outputs: await each((f) => conv.pdfToExcel(f, opts)) };
     case 'pdf-to-powerpoint': return { outputs: await each((f, p) => conv.pdfToPowerpoint(f, opts, p)) };
