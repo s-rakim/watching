@@ -8,7 +8,7 @@ import { buildDocx, buildXlsx, buildPptx } from './office.js';
 import JSZip from 'jszip';
 import { openForWord, readEditable } from './wordlayout.js';
 import { buildEditableDocx, buildEditablePptx } from './docxflow.js';
-import { cleanText, readingOrder, gapBetween } from './textorder.js';
+import { readRules, pageToRows, pagesToSheets } from './tables.js';
 
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
@@ -44,74 +44,23 @@ export async function pdfToWord(file, o = {}, onProgress) {
 }
 
 /* ---------- PDF to Excel ----------
- * Each line is cut into cells wherever the gap between text runs is wider than a couple of
- * spaces. Cell start positions are then clustered across the page into columns, so a value
- * lands under its header even when some rows skip a column.
+ * The cutting into cells and rows is in tables.js. Ruled grids are read from the page's
+ * lines, so tightly packed figures stay in their own cells, and a table that runs onto the
+ * next page carries on in the same sheet.
  */
-function lineCells(l) {
-  const cells = [];
-  let cur = null;
-  for (const r of l.runs) {
-    // pdf.js fills wide gaps with a whitespace item; skipping it leaves the gap measurable
-    if (!r.str.trim()) continue;
-    if (cur && r.x - cur.end < l.size * 0.9) {
-      cur.runs.push(r); cur.end = Math.max(cur.end, r.x + r.w);
-    } else {
-      cur = { x: r.x, end: r.x + r.w, runs: [r] };
-      cells.push(cur);
+export async function pdfToExcel(file, o = {}) {
+  const pdf = await openForRender(file.bytes, file.password);
+  try {
+    const pages = await extractLines(pdf);
+    if (!pages.some((p) => p.length)) throw noText(file.name);
+    const perPage = [];
+    for (let i = 0; i < pages.length; i++) {
+      const rules = pages[i].length ? await readRules(await pdf.getPage(i + 1)).catch(() => undefined) : undefined;
+      perPage.push(pageToRows(pages[i], rules));
     }
-  }
-  return cells.map((c) => {
-    let text = '', prev = null;
-    for (const r of readingOrder(c.runs)) {
-      if (prev && gapBetween(prev, r) > l.size * 0.15 && !text.endsWith(' ') && !r.str.startsWith(' ')) text += ' ';
-      text += r.str; prev = r;
-    }
-    return { x: c.x, end: c.end, text: cleanText(text).replace(/\s+/g, ' ').trim() };
-  }).filter((c) => c.text);
-}
-
-function cellValue(s) {
-  const t = s.replace(/[\s ]/g, '');
-  if (/^[-+(]?[$€£¥]?\d{1,3}(,\d{3})+(\.\d+)?\)?$|^[-+(]?[$€£¥]?\d+(\.\d+)?\)?$/.test(t)) {
-    const neg = /^\(.*\)$/.test(t) || t.startsWith('-');
-    const n = Number(t.replace(/[^\d.]/g, ''));
-    if (Number.isFinite(n) && !/^0\d/.test(t.replace(/^[-+($€£¥]+/, ''))) return neg ? -n : n;
-  }
-  return s;
-}
-
-function pageToRows(lines) {
-  const cellLines = lines.map(lineCells).filter((c) => c.length);
-  if (!cellLines.length) return [];
-  const tol = Math.max(6, (lines[0]?.size || 10) * 1.2);
-  const starts = cellLines.flat().map((c) => c.x).sort((a, b) => a - b);
-  const cols = [];
-  for (const x of starts) {
-    const last = cols[cols.length - 1];
-    if (last && x - last.max <= tol) { last.max = x; last.sum += x; last.n++; } else cols.push({ max: x, sum: x, n: 1 });
-  }
-  const centers = cols.map((c) => c.sum / c.n);
-  return cellLines.map((cells) => {
-    const row = [];
-    for (const c of cells) {
-      let k = 0;
-      for (let i = 1; i < centers.length; i++) if (Math.abs(centers[i] - c.x) < Math.abs(centers[k] - c.x)) k = i;
-      while (row[k] != null) k++; // two cells snapped to one column: push the later one right
-      row[k] = cellValue(c.text);
-    }
-    return Array.from(row, (v) => v ?? null);
-  });
-}
-
-export async function pdfToExcel(file, o) {
-  const pages = await readLines(file);
-  if (!pages.some((p) => p.length)) throw noText(file.name);
-  const perPage = pages.map(pageToRows);
-  const sheets = o.layout === 'one'
-    ? [{ name: baseName(file.name), rows: perPage.flatMap((rows, i) => (i && rows.length ? [[], ...rows] : rows)) }]
-    : perPage.map((rows, i) => ({ name: `Page ${i + 1}`, rows })).filter((s) => s.rows.length);
-  return [{ name: `${baseName(file.name)}.xlsx`, blob: await buildXlsx(sheets) }];
+    const sheets = pagesToSheets(perPage, o.layout || 'tables', baseName(file.name));
+    return [{ name: `${baseName(file.name)}.xlsx`, blob: await buildXlsx(sheets) }];
+  } finally { await closePdf(pdf); }
 }
 
 /* ---------- PDF to PowerPoint ---------- */
