@@ -126,7 +126,7 @@ export const TOOLS = [
     id: 'pdf-to-excel', title: 'PDF to Excel', cat: 'convert', icon: 'table', hue: 'amber',
     desc: 'Pull tables and columns of figures into an XLSX spreadsheet.',
     mode: 'files', accept: PDF, multiple: true, action: 'Convert to Excel', busy: 'Finding the columns…',
-    fields: [{ key: 'layout', label: 'Sheets', type: 'segmented', default: 'pages', options: [['pages', 'One per page'], ['one', 'All on one']] }],
+    fields: [{ key: 'layout', label: 'Sheets', type: 'segmented', default: 'tables', options: [['tables', 'One per table'], ['pages', 'One per page'], ['one', 'All on one']] }],
   },
   {
     id: 'pdf-to-powerpoint', title: 'PDF to PowerPoint', cat: 'convert', icon: 'slides', hue: 'amber',

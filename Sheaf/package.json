@@ -13,7 +13,8 @@
     "update": "git pull --ff-only && npm install && npm run serve",
     "test:pickers": "node scripts/check-pickers.mjs",
     "android": "npm run build && cap sync android",
-    "test:live": "node --import ./scripts/live-sim/register.mjs scripts/live-sim/run.mjs"
+    "test:live": "node --import ./scripts/live-sim/register.mjs scripts/live-sim/run.mjs",
+    "test:excel": "sh scripts/convert-check/check-excel.sh"
   },
   "dependencies": {
     "@cantoo/pdf-lib": "^2.11.1",

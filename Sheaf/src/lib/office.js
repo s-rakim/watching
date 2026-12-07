@@ -107,16 +107,21 @@ export async function buildXlsx(sheets) {
   const NS = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"';
   zip.file('xl/workbook.xml', `${XML}<workbook ${NS} xmlns:r="${REL}"><sheets>${names.map((n, i) =>
     `<sheet name="${x(n)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>`);
-  zip.file('xl/styles.xml', `${XML}<styleSheet ${NS}><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>
+  // A cell can be { value, format } to show a number the way the source did ("1,234.50").
+  const formats = [];
+  for (const s of sheets) for (const r of s.rows) for (const v of r) if (v?.format && !formats.includes(v.format)) formats.push(v.format);
+  const numFmts = formats.length ? `<numFmts count="${formats.length}">${formats.map((f, k) => `<numFmt numFmtId="${164 + k}" formatCode="${x(f)}"/>`).join('')}</numFmts>` : '';
+  zip.file('xl/styles.xml', `${XML}<styleSheet ${NS}>${numFmts}<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>
 <fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders>
-<cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="2"><xf/><xf fontId="1" applyFont="1"/></cellXfs></styleSheet>`);
+<cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="${2 + formats.length}"><xf/><xf fontId="1" applyFont="1"/>${formats.map((_, k) => `<xf numFmtId="${164 + k}" applyNumberFormat="1"/>`).join('')}</cellXfs></styleSheet>`);
   sheets.forEach((s, i) => {
     const widths = [];
-    const rows = s.rows.map((r, ri) => `<row r="${ri + 1}">${r.map((v, ci) => {
+    const rows = s.rows.map((r, ri) => `<row r="${ri + 1}">${r.map((cell, ci) => {
+      const v = cell != null && typeof cell === 'object' ? cell.value : cell;
       if (v == null || v === '') return '';
       widths[ci] = Math.max(widths[ci] || 8, Math.min(60, String(v).length + 2));
       const ref = `${col(ci)}${ri + 1}`;
-      const style = s.header && ri === 0 ? ' s="1"' : '';
+      const style = s.header && ri === 0 ? ' s="1"' : cell?.format ? ` s="${2 + formats.indexOf(cell.format)}"` : '';
       return typeof v === 'number' ? `<c r="${ref}"${style}><v>${v}</v></c>` : `<c r="${ref}" t="inlineStr"${style}><is><t xml:space="preserve">${x(v)}</t></is></c>`;
     }).join('')}</row>`).join('');
     const cols = widths.length ? `<cols>${widths.map((w, ci) => `<col min="${ci + 1}" max="${ci + 1}" width="${w || 8}" customWidth="1"/>`).join('')}</cols>` : '';
