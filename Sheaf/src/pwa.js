@@ -41,6 +41,7 @@ if ('serviceWorker' in navigator && import.meta.env.PROD && !isNativeApp) {
       setInterval(check, 60 * 60 * 1000);
       document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
       if (reg.waiting && navigator.serviceWorker.controller) offerUpdate(reg.waiting);
+      keepOffline();
       reg.addEventListener('updatefound', () => {
         const next = reg.installing;
         next?.addEventListener('statechange', () => {
@@ -53,6 +54,15 @@ if ('serviceWorker' in navigator && import.meta.env.PROD && !isNativeApp) {
       console.warn('Offline support is not available here:', err);
     }
   });
+  // Ask the browser not to clear the stored app when space runs low (installed apps usually
+  // get this), then have the worker fetch the OCR engine and Word editor for offline use.
+  // Skipped on connections where the person asked to save data.
+  async function keepOffline() {
+    navigator.storage?.persist?.().catch(() => {});
+    const worker = (await navigator.serviceWorker.ready).active;
+    if (!worker || !navigator.onLine || navigator.connection?.saveData) return;
+    worker.postMessage('fill-extras');
+  }
   function offerUpdate(worker) {
     if (document.querySelector('.toast.update')) return;
     const el = document.createElement('div');

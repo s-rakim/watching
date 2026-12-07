@@ -17,10 +17,14 @@ function serviceWorker() {
     enforce: 'post',
     generateBundle(_, bundle) {
       const built = Object.keys(bundle).filter((f) => !f.endsWith('.map') && f !== 'index.html');
-      // OCR engines and language data are tens of MB, and so is the Word editor. They are
-      // stored the first time they are used instead, so installing the app doesn't download
-      // them all up front.
-      const pub = existsSync('public') ? publicFiles('public').filter((f) => !f.startsWith('ocr/') && !f.startsWith('wordcraft/')) : [];
+      // OCR engines and language data are tens of MB, and so is the Word editor. They are left
+      // out of the install so the app is usable offline within seconds, and the worker fetches
+      // them right after in the background (EXTRAS), so every tool works offline too.
+      const all = existsSync('public') ? publicFiles('public') : [];
+      const isExtra = (f) => f.startsWith('ocr/') || f.startsWith('wordcraft/');
+      const pub = all.filter((f) => !isExtra(f));
+      const extras = all.filter(isExtra).sort().map((f) =>
+        [f, createHash('sha256').update(readFileSync(join('public', f))).digest('hex').slice(0, 16)]);
       const files = ['./', ...built, ...pub].sort();
       const hash = createHash('sha256');
       for (const f of built) {
@@ -29,9 +33,13 @@ function serviceWorker() {
       }
       const html = bundle['index.html'];
       if (html) hash.update(html.source);
-      const source = readFileSync('src/sw.js', 'utf8')
+      // The worker's own code counts too, or a fix to it would never reach installed apps.
+      const template = readFileSync('src/sw.js', 'utf8');
+      hash.update(template);
+      const source = template
         .replace('__VERSION__', hash.digest('hex').slice(0, 12))
-        .replace('__PRECACHE__', JSON.stringify(files));
+        .replace('__PRECACHE__', JSON.stringify(files))
+        .replace('__EXTRAS__', JSON.stringify(extras));
       this.emitFile({ type: 'asset', fileName: 'sw.js', source });
     },
   };
