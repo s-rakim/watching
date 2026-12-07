@@ -29,7 +29,10 @@ function serviceWorker() {
       }
       const html = bundle['index.html'];
       if (html) hash.update(html.source);
-      const source = readFileSync('src/sw.js', 'utf8')
+      // The worker's own code counts too, or a fix to it would never reach installed apps.
+      const template = readFileSync('src/sw.js', 'utf8');
+      hash.update(template);
+      const source = template
         .replace('__VERSION__', hash.digest('hex').slice(0, 12))
         .replace('__PRECACHE__', JSON.stringify(files));
       this.emitFile({ type: 'asset', fileName: 'sw.js', source });

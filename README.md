@@ -24,6 +24,8 @@ npm install
 npm run serve
 ```
 
+On Windows you can skip the terminal: double-click `Sheaf\scripts\windows\start-sheaf.cmd`. It installs and builds on first run, starts the server in a minimised window and opens the app. Run `Sheaf\scripts\windows\autostart.cmd` once and Sheaf starts by itself whenever you sign in (`autostart.cmd off` undoes it).
+
 **Sheaf-D** (needs Docker with Compose):
 
 ```sh
@@ -170,7 +172,7 @@ Work through these in order. Each one rules out a layer.
 
 **Nothing is listening on 8080**
 
-- Sheaf: the `npm run serve` window has to stay open. If it closed, start it again. On Windows you can check with `Get-NetTCPConnection -LocalPort 8080 -State Listen`.
+- Sheaf: the `npm run serve` window has to stay open. If it closed, start it again. On Windows you can check with `Get-NetTCPConnection -LocalPort 8080 -State Listen`, and `Sheaf\scripts\windows\start-sheaf.cmd` starts it if it's down. The installed app shows a "Sheaf's server isn't running" page when it can't reach the server and has no stored copy, and it reloads on its own once the server is back. If Sheaf should always be there after a restart, run `Sheaf\scripts\windows\autostart.cmd` once.
 - Sheaf-D: `docker compose ps` should show the container as `running (healthy)`. If it isn't, `docker compose logs --tail 100 sheaf-d` usually says why, and `docker compose up -d` starts it again. On Windows, Docker Desktop has to be running before any of this works, and by default it doesn't start at login (Settings → General → "Start Docker Desktop when you sign in").
 
 **"Port 8080 is in use" or "port is already allocated"**
