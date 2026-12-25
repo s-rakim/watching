@@ -1,0 +1,80 @@
+# Builds Sheaf for Windows (an installer and a portable .exe) and attaches both to a release.
+# Push a tag like sheaf-windows-v0.1.0, or run it by hand from the Actions tab. Pull requests
+# that touch the desktop app get a test build (downloadable from the run) but no release.
+#
+# The app is an Electron window around the same build as the web app; see Sheaf/desktop.
+name: Sheaf Windows
+
+on:
+  push:
+    tags: ['sheaf-windows-v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version, e.g. 0.1.0 (the release is tagged sheaf-windows-v<version>)
+        required: true
+  pull_request:
+    paths: ['Sheaf/desktop/**', '.github/workflows/sheaf-windows.yml']
+
+permissions:
+  contents: write
+
+jobs:
+  exe:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Work out the version
+        id: v
+        env:
+          INPUT: ${{ inputs.version }}
+        run: |
+          if [ -n "$INPUT" ]; then v="$INPUT"
+          elif [ "$GITHUB_EVENT_NAME" = push ]; then v="${GITHUB_REF_NAME#sheaf-windows-v}"
+          else v="0.0.0-pr${{ github.event.pull_request.number }}"; fi
+          echo "name=$v" >> "$GITHUB_OUTPUT"
+          echo "tag=sheaf-windows-v$v" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            Sheaf/package-lock.json
+            Sheaf/desktop/package-lock.json
+
+      - name: Build the web app
+        working-directory: Sheaf
+        run: |
+          npm ci
+          npm run build
+
+      - name: Build the exe
+        working-directory: Sheaf/desktop
+        env:
+          # No signing certificate yet; stop electron-builder from looking for one.
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          npm ci
+          npm version "${{ steps.v.outputs.name }}" --no-git-tag-version --allow-same-version
+          npm run dist
+          ls release
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sheaf-windows
+          path: Sheaf/desktop/release/*.exe
+
+      - name: Publish the release
+        if: github.event_name != 'pull_request'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.v.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: Sheaf ${{ steps.v.outputs.name }} for Windows
+          body_path: Sheaf/desktop/RELEASE_NOTES.md
+          files: Sheaf/desktop/release/*.exe

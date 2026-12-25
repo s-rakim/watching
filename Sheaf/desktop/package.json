@@ -1,0 +1,53 @@
+{
+  "name": "sheaf-desktop",
+  "productName": "Sheaf",
+  "version": "0.1.0",
+  "description": "Sheaf PDF tools for Windows",
+  "author": "s-rakim",
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "io.github.srakim.sheaf",
+    "productName": "Sheaf",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "main.cjs",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../dist",
+        "to": "app"
+      }
+    ],
+    "win": {
+      "icon": "../public/icons/icon-512.png",
+      "target": [
+        "nsis",
+        "portable"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "Sheaf",
+      "artifactName": "Sheaf-${version}-windows-setup.${ext}"
+    },
+    "portable": {
+      "artifactName": "Sheaf-${version}-windows-portable.exe"
+    }
+  }
+}

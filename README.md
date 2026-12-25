@@ -26,6 +26,8 @@ npm run serve
 
 On Windows you can skip the terminal: double-click `Sheaf\scripts\windows\start-sheaf.cmd`. It installs and builds on first run, starts the server in a minimised window and opens the app. Run `Sheaf\scripts\windows\autostart.cmd` once and Sheaf starts by itself whenever you sign in (`autostart.cmd off` undoes it).
 
+If you'd rather not run a server at all, download the Windows app from the Releases page (`Sheaf-x.y.z-windows-setup.exe`, or the portable `.exe`). It's the same Sheaf in its own window and works offline.
+
 **Sheaf-D** (needs Docker with Compose):
 
 ```sh
